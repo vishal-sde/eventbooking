@@ -116,6 +116,22 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.CONFLICT, ex.getMessage(), request, Map.of());
     }
 
+    @ExceptionHandler(PaymentVerificationException.class)
+    ResponseEntity<ApiError> paymentVerification(PaymentVerificationException ex, HttpServletRequest request) {
+        return response(HttpStatus.BAD_REQUEST, ex.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(PaymentAfterExpiryException.class)
+    ResponseEntity<ApiError> paymentAfterExpiry(PaymentAfterExpiryException ex, HttpServletRequest request) {
+        return response(HttpStatus.CONFLICT, ex.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(PaymentGatewayException.class)
+    ResponseEntity<ApiError> paymentGateway(PaymentGatewayException ex, HttpServletRequest request) {
+        log.error("Payment gateway problem: {}", ex.getMessage());
+        return response(HttpStatus.SERVICE_UNAVAILABLE, "Payments are temporarily unavailable. Please try again later.", request, Map.of());
+    }
+
 
     private ResponseEntity<ApiError> response(HttpStatus status, String message,
                                               HttpServletRequest request, Map<String, String> errors) {

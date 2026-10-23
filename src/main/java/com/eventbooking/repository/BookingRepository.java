@@ -82,4 +82,31 @@ public interface BookingRepository extends JpaRepository<Booking,Long> {
                         com.eventbooking.entity.BookingStatus.CONFIRMED)
     """)
     int cancelActiveForEvent(@Param("eventId") Long eventId, @Param("now") LocalDateTime now);
+
+    // PENDING -> PAYMENT_PENDING, extending the seat hold once. Fails if expired or not PENDING.
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+    update Booking b
+       set b.status = com.eventbooking.entity.BookingStatus.PAYMENT_PENDING,
+           b.expiresAt = :newExpiry
+     where b.id = :id
+       and b.status = com.eventbooking.entity.BookingStatus.PENDING
+       and b.expiresAt > :now
+    """)
+    int beginPayment(@Param("id") Long id, @Param("now") LocalDateTime now,
+                     @Param("newExpiry") LocalDateTime newExpiry);
+
+    // Payment received: confirm if the booking still holds its seats. Deliberately has NO
+// expiry check: if we took the money and the expiry job hasn't released the seats yet,
+// the customer keeps their booking. The status condition is what protects against the job.
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+    update Booking b
+       set b.status = com.eventbooking.entity.BookingStatus.CONFIRMED,
+           b.expiresAt = null
+     where b.id = :id
+       and b.status in (com.eventbooking.entity.BookingStatus.PENDING,
+                        com.eventbooking.entity.BookingStatus.PAYMENT_PENDING)
+    """)
+    int confirmPaid(@Param("id") Long id);
 }

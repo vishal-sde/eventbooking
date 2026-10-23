@@ -23,6 +23,10 @@ spring:
       maximum-pool-size: 5
       minimum-idle: 2
 
+  app:
+    payments:
+      provider: ${PAYMENTS_PROVIDER:disabled}
+
 logging:
   level:
     root: INFO

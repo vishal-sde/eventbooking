@@ -73,6 +73,12 @@ app:
     signup:
       capacity: ${RATE_LIMIT_SIGNUP_CAPACITY:10}
       window-seconds: ${RATE_LIMIT_SIGNUP_WINDOW:3600}
+
+
+  payments:
+    provider: ${PAYMENTS_PROVIDER:fake}
+    currency: ${PAYMENTS_CURRENCY:INR}
+    hold-minutes: ${PAYMENTS_HOLD_MINUTES:10}
 # Logging
 logging:
   level:

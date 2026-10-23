@@ -939,6 +939,10 @@ a{
     background:#fff3cd;
     color:#856404
 }
+.status.refund{
+    background:#e3ecfa;
+    color:#2a4d8f;
+}
 .expiry-note{
     font-size:11px;
     color:#dc3545;

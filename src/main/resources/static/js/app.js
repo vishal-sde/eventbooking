@@ -23,6 +23,23 @@ function statusBadge(status) {
     return `<span class="status-badge ${cls}">${statusLabels[status] || status}</span>`;
 }
 
+const bookingStatusLabels = {
+    PENDING: "Awaiting payment",
+    PAYMENT_PENDING: "Payment in progress",
+    CONFIRMED: "Confirmed",
+    CANCELLED: "Cancelled",
+    REFUND_PENDING: "Refund in progress",
+    REFUNDED: "Refunded",
+    REFUND_FAILED: "Refund failed"
+};
+
+function bookingStatusClass(status) {
+    if (status === "CANCELLED" || status === "REFUND_FAILED") return "cancelled";
+    if (status === "PENDING" || status === "PAYMENT_PENDING") return "pending";
+    if (status === "REFUND_PENDING" || status === "REFUNDED") return "refund";
+    return "";
+}
+
 function escapeHtml(value = "") {
     return String(value).replace(/[&<>'"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[char]);
 }
@@ -515,38 +532,85 @@ async function loadBookings() {
     }
 }
 
+// Opens the provider's checkout and resolves with { orderId, paymentId, signature },
+// or null if the user backed out. This is the ONLY provider-specific function in the page:
+// the Razorpay popup (step 8b) will be added here as another branch.
+async function openCheckout(order) {
+    if (order.provider === "fake") {
+        const ok = window.confirm(
+            `Simulated checkout (fake provider)\n\nPay ${money.format(order.amount)} for booking ${order.bookingRef}?`);
+        if (!ok) return null;
+        return api("/api/dev/payments/simulate", {
+            method: "POST",
+            body: JSON.stringify({ orderId: order.orderId })
+        });
+    }
+    throw new Error(`Payment provider "${order.provider}" is not supported by this page yet`);
+}
+
+async function payForBooking(bookingRef, button) {
+    button.disabled = true;
+    try {
+        const base = `/api/bookings/${encodeURIComponent(bookingRef)}/payment`;
+        const order = await api(base, { method: "POST" });
+        if (!order.paymentRequired) {
+            toast("This event is free - your booking is confirmed");
+            return;
+        }
+        const payment = await openCheckout(order);
+        if (!payment) {
+            toast("Payment cancelled. Your seats stay held until the timer runs out.", "error");
+            return;
+        }
+        await api(`${base}/verify`, {
+            method: "POST",
+            body: JSON.stringify({
+                orderId: payment.orderId,
+                paymentId: payment.paymentId,
+                signature: payment.signature
+            })
+        });
+        toast("Payment received - booking confirmed!");
+    } catch (error) {
+        toast(error.message, "error");
+    } finally {
+        button.disabled = false;
+        await Promise.all([loadBookings(), loadEvents()]);
+    }
+}
+
 function renderBookings() {
     const confirmed = state.bookings.filter(b => b.status === "CONFIRMED");
 
     $("#confirmedCount").textContent = confirmed.length;
     $("#seatCount").textContent = confirmed.reduce((t, b) => t + b.seatsBooked, 0);
-    $("#spentAmount").textContent = money.format(confirmed.reduce((t, b) => t + Math.round(b.totalAmount * 100), 0) / 100);
+    $("#spentAmount").textContent = money.format(
+        confirmed.reduce((t, b) => t + Math.round(b.totalAmount * 100), 0) / 100);
 
     const markup = !state.bookings.length
         ? `<div class="empty-state"><strong>No bookings yet</strong><span>Your confirmed experiences will appear here.</span></div>`
         : state.bookings.map(booking => {
-            const isPending  = booking.status === "PENDING";
-            const isCancelled = booking.status === "CANCELLED";
+            const ref = escapeHtml(booking.bookingRef);
             const isConfirmed = booking.status === "CONFIRMED";
+            const payable = booking.status === "PENDING" || booking.status === "PAYMENT_PENDING";
 
-            // Show expiry countdown for pending bookings
-            const expiryNote = isPending && booking.expiresAt
-                ? `<small class="expiry-note">Expires ${dateTime.format(new Date(booking.expiresAt))}</small>`
+            const expiryNote = payable && booking.expiresAt
+                ? `<small class="expiry-note">Pay before ${dateTime.format(new Date(booking.expiresAt))}</small>`
                 : "";
 
+            // No Cancel on paid bookings until refunds exist (step 9).
             const actions = isConfirmed
-                ? `<button class="button button-outline compact" data-ticket="${escapeHtml(booking.bookingRef)}">View ticket</button>
-                   <button class="button button-danger compact" data-cancel-booking="${escapeHtml(booking.bookingRef)}">Cancel</button>`
-                : isPending
-                ? `<button class="button button-primary compact" data-confirm-booking="${escapeHtml(booking.bookingRef)}">Confirm</button>
-                   <button class="button button-danger compact" data-cancel-booking="${escapeHtml(booking.bookingRef)}">Release</button>`
+                ? `<button class="button button-outline compact" data-ticket="${ref}">View ticket</button>`
+                : payable
+                ? `<button class="button button-primary compact" data-pay-booking="${ref}">Pay now</button>
+                   <button class="button button-danger compact" data-cancel-booking="${ref}">Release</button>`
                 : "";
 
             return `<article class="booking-item">
                 <div>
-                    <span class="status ${isCancelled ? "cancelled" : isPending ? "pending" : ""}">${booking.status}</span>
+                    <span class="status ${bookingStatusClass(booking.status)}">${bookingStatusLabels[booking.status] || booking.status}</span>
                     <h3>${escapeHtml(booking.eventName)}</h3>
-                    <p>${booking.seatsBooked} seat${booking.seatsBooked === 1 ? "" : "s"} · Ref ${escapeHtml(booking.bookingRef)}</p>
+                    <p>${booking.seatsBooked} seat${booking.seatsBooked === 1 ? "" : "s"} · Ref ${ref}</p>
                     ${expiryNote}
                 </div>
                 <div>
@@ -566,11 +630,11 @@ function renderBookings() {
 function renderAdminStats() {
     if (state.user?.role !== "ADMIN") return;
     const confirmed = state.bookings.filter(b => b.status === "CONFIRMED");
-    const pending = state.bookings.filter(b => b.status === "PENDING");
+    const pending = state.bookings.filter(b => b.status === "PENDING" || b.status === "PAYMENT_PENDING");
     const cancelled = state.bookings.filter(b => b.status === "CANCELLED");
     $("#statTotalEvents").textContent = state.events.length;
     $("#statTotalBookings").textContent = state.bookings.length;
-    $("#statRevenue").textContent = money.format(confirmed.reduce((t, b) => t + b.totalAmount, 0));
+    $("#statRevenue").textContent = money.format(confirmed.reduce((t, b) => t + Math.round(b.totalAmount * 100), 0) / 100);
     $("#statConfirmed").textContent = confirmed.length;
     $("#statPending").textContent = pending.length;
     $("#statCancelled").textContent = cancelled.length;
@@ -680,17 +744,10 @@ document.addEventListener("click", async event => {
     if (cancelBooking && confirm("Cancel this booking and release its seats?")) {
         try { await api(`/api/bookings/${cancelBooking.dataset.cancelBooking}`, { method: "DELETE" }); toast("Booking cancelled"); await Promise.all([loadBookings(), loadEvents()]); } catch (error) { toast(error.message, "error"); }
     }
-    const confirmBooking = event.target.closest("[data-confirm-booking]");
+    const payBooking = event.target.closest("[data-pay-booking]");
 
-    if (confirmBooking) {
-        try {
-            await api(`/api/bookings/${confirmBooking.dataset.confirmBooking}/confirm`,
-                      { method: "POST" });
-            toast("Booking confirmed! Your seats are secured.");
-            await Promise.all([loadBookings(), loadEvents()]);
-        } catch (error) {
-            toast(error.message, "error");
-        }
+    if (payBooking) {
+        await payForBooking(payBooking.dataset.payBooking, payBooking);
     }
     if (cancelEvent && confirm("Cancel this event and all confirmed bookings?")) {
         try { await api(`/api/events/${cancelEvent.dataset.cancelEvent}`, { method: "DELETE" }); toast("Event cancelled"); await loadEvents(); } catch (error) { toast(error.message, "error"); }
@@ -811,8 +868,9 @@ $("#resendResetBtn").addEventListener("click", async () => {
     finally { setTimeout(() => { button.disabled = false; }, 5000); }
 });
 
+// One Idempotency-Key per booking attempt: reused if the same request is retried,
+// replaced when the user changes the event or seat count.
 let bookingAttempt = null;
-
 function idempotencyKeyFor(eventId, seats) {
     const signature = `${eventId}:${seats}`;
     if (!bookingAttempt || bookingAttempt.signature !== signature) {
@@ -832,7 +890,7 @@ $("#bookingForm").addEventListener("submit", async event => {
             body: JSON.stringify({ userId: state.user.id, eventId, seatsRequired: seats })
         });
         bookingAttempt = null;
-        closeModals(); toast("Seats held for 5 minutes - confirm to secure your booking"); await Promise.all([loadBookings(), loadEvents()]);
+        closeModals(); toast("Seats held - complete payment to confirm your booking"); await Promise.all([loadBookings(), loadEvents()]);
     } catch (error) { toast(error.message, "error"); }
     finally { setBusy(form, false); }
 });
