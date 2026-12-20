@@ -52,8 +52,8 @@ app:
     secret: ${JWT_SECRET}
     expiration-minutes: ${JWT_EXPIRATION_MINUTES:120}
   admin:
-    email: ${ADMIN_EMAIL:admin@gmail.com}
-    password: ${ADMIN_PASSWORD}
+    email: ${ADMIN_EMAIL:}   # no default on purpose: must be a mailbox you control
+    password: ${ADMIN_PASSWORD:}
     name: ${ADMIN_NAME:Administrator}
   mail:
     enabled: ${MAIL_ENABLED:false}
@@ -73,6 +73,10 @@ app:
     signup:
       capacity: ${RATE_LIMIT_SIGNUP_CAPACITY:10}
       window-seconds: ${RATE_LIMIT_SIGNUP_WINDOW:3600}
+    # How many reverse proxies sit in front of the app (Railway, Render, a load balancer: 1).
+    # 0 = clients connect directly and X-Forwarded-For is ignored. Getting this wrong either
+    # lets clients spoof their IP (too high) or puts every user in one bucket (too low).
+    trusted-proxy-hops: ${RATE_LIMIT_TRUSTED_PROXY_HOPS:0}
 
 
   payments:

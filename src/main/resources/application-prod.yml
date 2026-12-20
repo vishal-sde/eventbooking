@@ -23,9 +23,12 @@ spring:
       maximum-pool-size: 5
       minimum-idle: 2
 
-  app:
-    payments:
-      provider: ${PAYMENTS_PROVIDER:disabled}
+
+app:
+  payments:
+    # Top-level "app", not under "spring": nested under spring this override never applied,
+    # prod fell back to the "fake" default and PaymentConfigGuard refused to boot.
+    provider: ${PAYMENTS_PROVIDER:disabled}
 
 logging:
   level:
