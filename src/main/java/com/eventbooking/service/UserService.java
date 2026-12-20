@@ -100,6 +100,7 @@ public class UserService {
             throw new IllegalStateException("Invalid or expired code. Request a new one and try again.");
         }
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.setTokenVersion(user.getTokenVersion() + 1);   // log out every existing session
         userRepository.save(user);
         emailService.sendPasswordChangedNotice(normalized);
     }
@@ -168,6 +169,7 @@ public class UserService {
             throw new IllegalStateException("Current password is incorrect");
         }
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        user.setTokenVersion(user.getTokenVersion() + 1);   // log out every existing session
         userRepository.save(user);
     }
 

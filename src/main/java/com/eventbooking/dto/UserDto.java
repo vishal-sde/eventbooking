@@ -74,6 +74,10 @@ public class UserDto {
         private com.eventbooking.entity.Role role;
         private boolean emailVerified;
 
+        /** Internal: embedded in issued tokens, never serialized to clients. */
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        private int tokenVersion;
+
         public static Response from(User user){
             return Response.builder()
                     .id(user.getId())
@@ -82,6 +86,7 @@ public class UserDto {
                     .phone(user.getPhone())
                     .role(user.getRole())
                     .emailVerified(user.isEmailVerified())
+                    .tokenVersion(user.getTokenVersion())
                     .build();
         }
     }

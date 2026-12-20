@@ -41,6 +41,11 @@ public class User {
     @Column(nullable = false,updatable = false)
     private LocalDateTime createdAt;
 
+    /** Bumped on every credential change; tokens carrying an older value are rejected. */
+    @Column(nullable = false)
+    @Builder.Default
+    private int tokenVersion = 0;
+
     @PrePersist
     private void onCreate(){
         createdAt = LocalDateTime.now();

@@ -1,5 +1,6 @@
 package com.eventbooking.controller;
 
+import com.eventbooking.config.TokenStateValidator;
 import com.eventbooking.dto.UserDto;
 import com.eventbooking.service.UserService;
 import jakarta.validation.Valid;
@@ -93,7 +94,7 @@ public class AuthController {
         String email = googleToken.getClaimAsString("email");
         Boolean emailVerified = googleToken.getClaimAsBoolean("email_verified");
         String name = googleToken.getClaimAsString("name");
-        if (email == null || Boolean.FALSE.equals(emailVerified)) {
+        if (email == null || !Boolean.TRUE.equals(emailVerified)) {
             throw new BadCredentialsException("Google account email is not verified");
         }
         UserDto.Response user = userService.findOrCreateOAuthUser(email, (name != null && !name.isBlank()) ? name : email);
@@ -115,6 +116,7 @@ public class AuthController {
                 .subject(user.getEmail())
                 .claim("roles", List.of(user.getRole().name()))
                 .claim("userId", user.getId())
+                .claim(TokenStateValidator.TOKEN_VERSION_CLAIM, user.getTokenVersion())
                 .build();
         String token = jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
         return new LoginResponse(token, "Bearer", expiresAt, user);

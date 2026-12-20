@@ -319,6 +319,19 @@ class UserServiceTest {
         }
 
         @Test
+        @DisplayName("bumps tokenVersion so every token issued before the reset is revoked")
+        void revokesExistingTokens() {
+            testUser.setTokenVersion(3);
+            when(userRepository.findByEmail("john@example.com")).thenReturn(java.util.Optional.of(testUser));
+            when(passwordResetService.verify("john@example.com", "123456")).thenReturn(true);
+            when(passwordEncoder.encode(any())).thenReturn("$2a$10$newHash");
+
+            userService.resetPassword("john@example.com", "123456", "newPassword123");
+
+            verify(userRepository).save(argThat(u -> u.getTokenVersion() == 4));
+        }
+
+        @Test
         @DisplayName("throws and does not save when the code is wrong or expired")
         void throwsOnBadCode() {
             when(userRepository.findByEmail("john@example.com")).thenReturn(java.util.Optional.of(testUser));
@@ -339,6 +352,39 @@ class UserServiceTest {
             assertThatThrownBy(() -> userService.resetPassword("ghost@example.com", "123456", "newPassword123"))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("Invalid or expired");
+        }
+    }
+
+    // ── changePassword() ─────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("changePassword()")
+    class ChangePassword {
+
+        @Test
+        @DisplayName("bumps tokenVersion so other sessions are logged out")
+        void revokesExistingTokens() {
+            when(userRepository.findByEmail("john@example.com")).thenReturn(java.util.Optional.of(testUser));
+            when(passwordEncoder.matches("oldPassword1", testUser.getPassword())).thenReturn(true);
+            when(passwordEncoder.encode("newPassword1")).thenReturn("$2a$10$newHash");
+
+            userService.changePassword("john@example.com",
+                    new UserDto.PasswordChangeRequest("oldPassword1", "newPassword1"));
+
+            verify(userRepository).save(argThat(u -> u.getTokenVersion() == 1
+                    && u.getPassword().equals("$2a$10$newHash")));
+        }
+
+        @Test
+        @DisplayName("does not bump tokenVersion when the current password is wrong")
+        void wrongCurrentPassword() {
+            when(userRepository.findByEmail("john@example.com")).thenReturn(java.util.Optional.of(testUser));
+            when(passwordEncoder.matches(any(), any())).thenReturn(false);
+
+            assertThatThrownBy(() -> userService.changePassword("john@example.com",
+                    new UserDto.PasswordChangeRequest("wrong", "newPassword1")))
+                    .isInstanceOf(IllegalStateException.class);
+            verify(userRepository, never()).save(any());
         }
     }
 

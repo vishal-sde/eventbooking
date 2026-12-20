@@ -27,6 +27,7 @@ public abstract class AbstractIntegrationTest {
         r.add("spring.data.redis.host", REDIS::getHost);
         r.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         r.add("app.jwt.secret", () -> "test-secret-test-secret-test-secret-32chars");
+        r.add("app.admin.email", () -> "admin@test.invalid");
         r.add("app.admin.password", () -> "test-admin-password");
     }
 }

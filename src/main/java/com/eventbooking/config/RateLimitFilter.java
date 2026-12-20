@@ -27,17 +27,28 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final int loginWindowSeconds;
     private final int signupCapacity;
     private final int signupWindowSeconds;
+    private final int trustedProxyHops;
 
 
+    /**
+     * @param trustedProxyHops how many reverse proxies sit in front of the app and append to
+     *                         X-Forwarded-For (Railway/Render/a load balancer = 1). 0 means clients
+     *                         connect directly and the header is ignored entirely.
+     */
     public RateLimitFilter(RedissonClient redissonClient, ObjectMapper objectMapper,
                            int loginCapacity, int loginWindowSeconds,
-                           int signupCapacity, int signupWindowSeconds) {
+                           int signupCapacity, int signupWindowSeconds,
+                           int trustedProxyHops) {
         this.redissonClient = redissonClient;
         this.objectMapper = objectMapper;
         this.loginCapacity = loginCapacity;
         this.loginWindowSeconds = loginWindowSeconds;
         this.signupCapacity = signupCapacity;
         this.signupWindowSeconds = signupWindowSeconds;
+        if (trustedProxyHops < 0) {
+            throw new IllegalArgumentException("app.rate-limit.trusted-proxy-hops must be >= 0");
+        }
+        this.trustedProxyHops = trustedProxyHops;
     }
 
     @Override
@@ -81,6 +92,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if ("POST".equalsIgnoreCase(method) && path.equals("/api/users")) {
             return new RateLimitRule("signup", signupCapacity, signupWindowSeconds);
         }
+        if ("POST".equalsIgnoreCase(method) && path.equals("/api/auth/verify-otp")) {
+            return new RateLimitRule("verify-otp", loginCapacity, loginWindowSeconds);
+        }
         if ("POST".equalsIgnoreCase(method) && path.equals("/api/auth/resend-otp")) {
             return new RateLimitRule("otp-resend", signupCapacity, signupWindowSeconds);
         }
@@ -94,12 +108,27 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
 
-    private String clientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
+    /**
+     * X-Forwarded-For is client-controlled: anyone can send "X-Forwarded-For: 1.2.3.4", and every
+     * proxy APPENDS the address it received the request from. So only the right-most N entries
+     * (N = proxies we run) are trustworthy, and the client is the N-th entry from the right.
+     * Taking the left-most entry, as this filter used to, let a client pick its own rate-limit
+     * bucket on every request and bypass the limit completely.
+     */
+    String clientIp(HttpServletRequest request) {
+        if (trustedProxyHops == 0) {
+            return request.getRemoteAddr();
         }
-        return request.getRemoteAddr();
+        String forwardedFor = request.getHeader("X-Forwarded-For");
+        if (forwardedFor == null || forwardedFor.isBlank()) {
+            return request.getRemoteAddr();
+        }
+        String[] hops = forwardedFor.split(",");
+        int index = hops.length - trustedProxyHops;
+        // Fewer entries than proxies: the request did not pass through the whole chain; the
+        // left-most entry is the furthest address any trusted proxy vouched for.
+        String candidate = hops[Math.max(index, 0)].trim();
+        return candidate.isEmpty() ? request.getRemoteAddr() : candidate;
     }
 
     private void writeTooManyRequests(HttpServletResponse response, HttpServletRequest request) throws IOException {

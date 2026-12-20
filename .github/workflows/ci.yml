@@ -49,6 +49,8 @@ jobs:
       # — every @SpringBootTest fails to boot without this, same class of
       # error as the local "Access denied" / missing-env issues.
       ADMIN_PASSWORD: ci-test-only-admin-password-not-used-anywhere-else
+      # Must be set together with ADMIN_PASSWORD (there is no default admin address any more).
+      ADMIN_EMAIL: admin@ci.invalid
 
     steps:
       - name: Checkout

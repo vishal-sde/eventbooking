@@ -1,6 +1,5 @@
 package com.eventbooking.service;
 
-import lombok.RequiredArgsConstructor;
 import org.redisson.api.RBucket;
 import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Service;
@@ -10,7 +9,6 @@ import java.time.Duration;
 
 
 @Service
-@RequiredArgsConstructor
 public class PasswordResetService {
 
     private static final String KEY_PREFIX = "password-reset:";
@@ -18,21 +16,43 @@ public class PasswordResetService {
     private static final Duration RESEND_COOLDOWN = Duration.ofSeconds(60);
 
     private final RedissonClient redissonClient;
+    private final CodeAttemptLimiter attempts;
     private final SecureRandom random = new SecureRandom();
 
+    public PasswordResetService(RedissonClient redissonClient) {
+        this.redissonClient = redissonClient;
+        this.attempts = new CodeAttemptLimiter(redissonClient, "password-reset-attempts:");
+    }
+
     public String generate(String email) {
+        String normalized = normalize(email);
         String code = String.valueOf(100000 + random.nextInt(900000));
-        redissonClient.<String>getBucket(KEY_PREFIX + normalize(email)).set(code, TTL);
+        redissonClient.<String>getBucket(KEY_PREFIX + normalized).set(code, TTL);
+        attempts.reset(normalized);
         return code;
     }
 
+    /**
+     * At most {@link CodeAttemptLimiter#MAX_ATTEMPTS} guesses per issued code; after that the
+     * code is destroyed, so brute-forcing the 6-digit space is not possible.
+     */
     public boolean verify(String email, String submittedCode) {
-        RBucket<String> bucket = redissonClient.getBucket(KEY_PREFIX + normalize(email));
+        String normalized = normalize(email);
+        RBucket<String> bucket = redissonClient.getBucket(KEY_PREFIX + normalized);
         String stored = bucket.get();
-        if (stored == null || !stored.equals(submittedCode)) {
+        if (stored == null) {
+            return false;
+        }
+        if (!attempts.tryConsume(normalized, TTL)) {
+            bucket.delete();
+            attempts.reset(normalized);
+            return false;
+        }
+        if (!CodeAttemptLimiter.constantTimeEquals(stored, submittedCode)) {
             return false;
         }
         bucket.delete();
+        attempts.reset(normalized);
         return true;
     }
 

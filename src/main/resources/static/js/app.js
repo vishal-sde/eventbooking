@@ -917,8 +917,10 @@ $("#passwordForm").addEventListener("submit", async event => {
     setBusy(form, true);
     try {
         await api("/api/users/me/password", { method: "PUT", body: JSON.stringify({ currentPassword: form.elements.currentPassword.value, newPassword: form.elements.newPassword.value }) });
-        toast("Password updated");
         form.reset();
+        // Changing the password revokes every existing session, including this one.
+        logout(false);
+        toast("Password updated. Please log in with your new password.");
     } catch (error) { toast(error.message, "error"); }
     finally { setBusy(form, false); }
 });

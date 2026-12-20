@@ -145,7 +145,7 @@ Then open `http://localhost:8080`. Health check: `GET /actuator/health`.
 
 ```bash
 $env:DB_URL = "jdbc:mysql://localhost:3306/event_booking?createDatabaseIfNotExist=true"
-$env:DB_USERNAME = "root"
+$env:DB_USERNAME = "eventbooking"   # a user with rights on event_booking only, not root
 $env:DB_PASSWORD = "your-password"
 $env:ADMIN_EMAIL = "admin@example.com"
 $env:ADMIN_PASSWORD = "change-this-password"
@@ -154,6 +154,10 @@ $env:JWT_SECRET = "replace-with-a-long-random-secret-at-least-32-characters"
 ```
 
 Flyway creates the schema automatically on startup — no manual migration step needed.
+
+`ADMIN_EMAIL` and `ADMIN_PASSWORD` must be set together (or both left empty to skip creating an
+admin). There is deliberately no default admin address: it must be a mailbox you control, because
+whoever controls it can reset the admin password.
 
 Email and Google Sign-In are both optional — see `.env.example` for `MAIL_*` and
 `GOOGLE_CLIENT_ID`. Leave `MAIL_ENABLED=false` (the default) to run with no mail server at all.
@@ -169,6 +173,29 @@ at a limited-seat event to verify the distributed lock actually prevents oversel
 that matters most in this codebase.
 
 ## Deployment
+
+**Set `RATE_LIMIT_TRUSTED_PROXY_HOPS` correctly.** It is the number of reverse proxies in front of
+the app; the rate limiter only trusts that many entries from the right of `X-Forwarded-For`.
+Railway/Render/a single load balancer = `1`. Clients hitting the container directly = `0` (the
+default). Too high lets attackers spoof their IP and bypass login/reset rate limits; too low puts
+every user behind the proxy into one shared bucket, so a few failed logins lock everyone out.
+
+### Upgrading an existing Docker Compose deployment
+
+`docker-compose.yml` no longer publishes MySQL/Redis ports, refuses to start without real
+passwords, and connects as a dedicated `eventbooking` user instead of `root`. MySQL only creates
+that user when it initialises an **empty** volume, so for an existing volume:
+
+1. Set `DB_ROOT_PASSWORD` in `.env` to the password you previously had in `DB_PASSWORD`
+   (that is the root password stored in the volume).
+2. Choose a new `DB_PASSWORD` for the app user and create it once:
+   ```bash
+   docker compose exec mysql mysql -uroot -p -e "CREATE USER IF NOT EXISTS 'eventbooking'@'%' IDENTIFIED BY '<new DB_PASSWORD>'; GRANT ALL PRIVILEGES ON event_booking.* TO 'eventbooking'@'%';"
+   ```
+3. `docker compose up -d`.
+
+Existing login tokens stop working after this upgrade (tokens now carry a revocation version);
+users simply log in again.
 
 Deployed on Railway from this repo's `Dockerfile`, with managed MySQL and Redis plugins.
 Environment variables are wired through Railway's variable-reference system

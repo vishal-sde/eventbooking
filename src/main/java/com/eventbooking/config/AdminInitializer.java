@@ -26,7 +26,15 @@ public class AdminInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        if (email.isBlank() || password.isBlank() || userRepository.existsByEmail(email.trim().toLowerCase())) {
+        if (email.isBlank() && password.isBlank()) {
+            return;   // no bootstrap admin requested
+        }
+        // Never fall back to a default address: whoever owns that mailbox could reset the
+        // password (or use "Sign in with Google") and become admin.
+        if (email.isBlank() || password.isBlank()) {
+            throw new IllegalStateException("ADMIN_EMAIL and ADMIN_PASSWORD must be set together");
+        }
+        if (userRepository.existsByEmail(email.trim().toLowerCase())) {
             return;
         }
         if (password.length() < 8 || password.length() > 72) {
