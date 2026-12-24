@@ -59,6 +59,30 @@ public class Event {
     @Column(length = 120)
     private String city;
 
+    /** Owner of the event; null for platform-created (legacy/admin) events. */
+    @Column(name = "organizer_id")
+    private Long organizerId;
+
+    @Enumerated(value = EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private ApprovalStatus approvalStatus = ApprovalStatus.APPROVED;
+
+    @Column(length = 500)
+    private String rejectionReason;
+
+    /** Registrations wait for the organizer's approval (shortlisting). Free events only for now. */
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean requiresApproval = false;
+
+    /** No new registrations after this moment; null means open until the event starts. */
+    private LocalDateTime registrationDeadline;
+
+    /** Organizer's registration questions as JSON (see RegistrationForms); null for none. */
+    @Column(columnDefinition = "TEXT")
+    private String registrationQuestions;
+
     @Version
     @Column(nullable = false)
     private Long version;

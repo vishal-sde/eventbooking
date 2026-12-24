@@ -2,6 +2,7 @@ package com.eventbooking.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -11,7 +12,9 @@ import java.util.Base64;
 import java.util.Map;
 
 
+/** Sends through the Gmail API. Selected with MAIL_PROVIDER=google (the default, for existing setups). */
 @Component
+@ConditionalOnProperty(prefix = "app.mail", name = "provider", havingValue = "google", matchIfMissing = true)
 @Slf4j
 public class GoogleEmailProvider implements EmailProvider {
 
@@ -64,4 +67,4 @@ public class GoogleEmailProvider implements EmailProvider {
         return Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(message.getBytes(StandardCharsets.UTF_8));
     }
-}
+}

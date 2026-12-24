@@ -55,6 +55,25 @@ public class UserService {
         return UserDto.Response.from(saved);
     }
 
+    /**
+     * Lets a verified user start publishing events. Events still need admin approval before they
+     * go public, so this is self-serve by design. The caller must re-issue the token: the old one
+     * carries the USER role and is rejected by TokenStateValidator once the role changes.
+     */
+    @Transactional
+    public UserDto.Response becomeOrganizer(String email) {
+        User user = userRepository.findByEmail(email.trim().toLowerCase())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (!user.isEmailVerified()) {
+            throw new EmailNotVerifiedException("Verify your email before becoming an organizer");
+        }
+        if (user.getRole() == Role.USER) {
+            user.setRole(Role.ORGANIZER);
+            user = userRepository.save(user);
+        }
+        return UserDto.Response.from(user);
+    }
+
     @Transactional(readOnly = true)
     public void resendOtp(String email) {
         String normalized = email.trim().toLowerCase();
@@ -158,6 +177,10 @@ public class UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         user.setName(request.getName().trim());
         user.setPhone(request.getPhone().trim());
+        if (request.getHostName() != null) {
+            String host = request.getHostName().trim();
+            user.setHostName(host.isEmpty() ? null : host);
+        }
         return UserDto.Response.from(userRepository.save(user));
     }
 

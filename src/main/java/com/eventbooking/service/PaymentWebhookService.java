@@ -35,7 +35,7 @@ public class PaymentWebhookService {
 
         switch (event.type()) {
             case PAYMENT_CAPTURED -> paymentService.handleCaptured(new PaymentGateway.VerifiedPayment(
-                    event.paymentId(), event.orderId(), event.amount(), event.currency()));
+                    event.paymentId(), event.orderId(), event.amount(), event.currency(), event.fee()));
             case PAYMENT_FAILED -> log.info("Payment attempt failed for order {} (the user may retry)",
                     event.orderId());
             case IGNORED -> log.debug("Webhook {} of an unhandled type ignored", event.eventId());
@@ -53,4 +53,4 @@ public class PaymentWebhookService {
             log.debug("Webhook {} was recorded by a concurrent delivery", event.eventId());
         }
     }
-}
+}

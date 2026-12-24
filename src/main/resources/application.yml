@@ -36,6 +36,26 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
+  # SMTP relay, used when MAIL_PROVIDER=smtp (Brevo: smtp-relay.brevo.com, Resend: smtp.resend.com,
+  # Amazon SES: email-smtp.<region>.amazonaws.com). Port 587 with STARTTLS works for all of them.
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+
+  servlet:
+    multipart:
+      # Posters are resized in the browser; 2 MB leaves room for an unresized fallback.
+      max-file-size: 2MB
+      max-request-size: 3MB
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -48,6 +68,12 @@ server:
     context-path: /
 
 app:
+  # Public URL of the site, e.g. https://evently.in (no trailing slash). Used in share links,
+  # previews, the sitemap and robots.txt. Leave empty only for local development.
+  public-base-url: ${PUBLIC_BASE_URL:}
+  tickets:
+    # Optional, 32+ chars. Signs ticket QR codes; if empty it is derived from JWT_SECRET.
+    secret: ${TICKET_SECRET:}
   jwt:
     secret: ${JWT_SECRET}
     expiration-minutes: ${JWT_EXPIRATION_MINUTES:120}
@@ -55,8 +81,12 @@ app:
     email: ${ADMIN_EMAIL:}   # no default on purpose: must be a mailbox you control
     password: ${ADMIN_PASSWORD:}
     name: ${ADMIN_NAME:Administrator}
+    # Base32 secret for admin two-step sign-in (authenticator app). Empty = password only.
+    totp-secret: ${ADMIN_TOTP_SECRET:}
   mail:
     enabled: ${MAIL_ENABLED:false}
+    # smtp (Brevo, Resend, SES, ...) or google (Gmail API, the original setup)
+    provider: ${MAIL_PROVIDER:google}
     from-name: ${MAIL_FROM_NAME:Evently}
     from-email: ${MAIL_FROM_EMAIL:}
   google:
@@ -77,15 +107,50 @@ app:
     # 0 = clients connect directly and X-Forwarded-For is ignored. Getting this wrong either
     # lets clients spoof their IP (too high) or puts every user in one bucket (too low).
     trusted-proxy-hops: ${RATE_LIMIT_TRUSTED_PROXY_HOPS:0}
+    # Email-code sign-in, per IP. Generous on purpose: a whole venue can share one WiFi address.
+    email-code:
+      capacity: ${RATE_LIMIT_EMAIL_CODE_CAPACITY:60}
+      window-seconds: ${RATE_LIMIT_EMAIL_CODE_WINDOW:3600}
+    code-verify:
+      capacity: ${RATE_LIMIT_CODE_VERIFY_CAPACITY:30}
+      window-seconds: ${RATE_LIMIT_CODE_VERIFY_WINDOW:60}
 
 
   payments:
-    provider: ${PAYMENTS_PROVIDER:fake}
+    # disabled unless set: "fake" would let anyone mark bookings paid, so it must be chosen on purpose.
+    provider: ${PAYMENTS_PROVIDER:disabled}
     currency: ${PAYMENTS_CURRENCY:INR}
     hold-minutes: ${PAYMENTS_HOLD_MINUTES:10}
+    razorpay:
+      # Dashboard > Account & Settings > API Keys. rzp_test_ keys take test payments only.
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
+      # Dashboard > Webhooks: the secret you typed when adding https://<your-domain>/api/webhooks/payments
+      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    reconcile:
+      interval-ms: ${PAYMENTS_RECONCILE_INTERVAL_MS:300000}
+      min-age-minutes: 10
+      max-age-hours: 72
+  settlements:
+    # Platform commission on paid tickets, in basis points: 200 = 2%. Admins can override per organizer.
+    commission-bps: ${SETTLEMENT_COMMISSION_BPS:200}
+    # Days after an event ends before its money can be paid out (time to handle refunds first).
+    hold-days: ${SETTLEMENT_HOLD_DAYS:2}
+    # Hold for organizers who haven't been paid out before: limits the damage of a fake event.
+    new-organizer-hold-days: ${SETTLEMENT_NEW_ORGANIZER_HOLD_DAYS:7}
+  security:
+    # base64 of 32 random bytes. Encrypts organizers' bank account numbers, UPI ids and PAN.
+    data-encryption-key: ${DATA_ENCRYPTION_KEY:}
 # Logging
 logging:
   level:
     com.eventbooking: DEBUG
     org.springframework.transaction: DEBUG
     org.hibernate.SQL: DEBUG
+
+management:
+  health:
+    # The mail check would mark the app DOWN whenever SMTP is unset or briefly unreachable, and a
+    # host's health check would then restart a perfectly working app. Email failures are logged.
+    mail:
+      enabled: false

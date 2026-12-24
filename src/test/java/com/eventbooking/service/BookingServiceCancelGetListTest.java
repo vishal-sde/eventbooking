@@ -70,13 +70,14 @@ class BookingServiceCancelGetListTest {
                 .status(Status.UPCOMING)
                 .build();
 
+        // A free RSVP: the kind of confirmed booking a user may cancel themselves.
         confirmedBooking = Booking.builder()
                 .id(1L)
                 .bookingRef("BK-TEST001")
                 .user(testUser)
                 .event(testEvent)
                 .seatsBooked(2)
-                .totalAmount(new BigDecimal("1000.00"))
+                .totalAmount(BigDecimal.ZERO)
                 .status(BookingStatus.CONFIRMED)
                 .bookedAt(LocalDateTime.now().minusMinutes(30))
                 .build();
@@ -183,6 +184,50 @@ class BookingServiceCancelGetListTest {
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("Past event");
 
+            verify(bookingRepository, never()).claimForCancel(any(), any());
+        }
+
+        @Test
+        @DisplayName("refuses to cancel a paid, confirmed booking (no automatic refunds yet)")
+        void refusesPaidConfirmedBooking() {
+            confirmedBooking.setTotalAmount(new BigDecimal("1000.00"));
+            when(bookingRepository.findByBookingRefWithDetails("BK-TEST001"))
+                    .thenReturn(Optional.of(confirmedBooking));
+
+            assertThatThrownBy(() -> bookingService.cancel("BK-TEST001"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("refund");
+
+            verify(bookingRepository, never()).claimForCancel(any(), any());
+            verify(eventRepository, never()).releaseSeats(any(), anyInt(), any());
+        }
+
+        @Test
+        @DisplayName("an unpaid hold on a paid event can still be cancelled")
+        void unpaidHoldCanBeCancelled() {
+            confirmedBooking.setTotalAmount(new BigDecimal("1000.00"));
+            confirmedBooking.setStatus(BookingStatus.PENDING);
+            when(bookingRepository.findByBookingRefWithDetails("BK-TEST001"))
+                    .thenReturn(Optional.of(confirmedBooking));
+            when(bookingRepository.claimForCancel(eq(1L), any(LocalDateTime.class))).thenReturn(1);
+
+            bookingService.cancel("BK-TEST001");
+
+            verify(eventRepository).releaseSeats(eq(1L), eq(2), any(LocalDateTime.class));
+        }
+
+        @Test
+        @DisplayName("withdrawing an application releases no seats (it never held any)")
+        void withdrawApplication() {
+            confirmedBooking.setStatus(BookingStatus.APPLIED);
+            when(bookingRepository.findByBookingRefWithDetails("BK-TEST001"))
+                    .thenReturn(Optional.of(confirmedBooking));
+            when(bookingRepository.decideApplication(eq(1L), eq(BookingStatus.CANCELLED), any(LocalDateTime.class)))
+                    .thenReturn(1);
+
+            bookingService.cancel("BK-TEST001");
+
+            verify(eventRepository, never()).releaseSeats(any(), anyInt(), any());
             verify(bookingRepository, never()).claimForCancel(any(), any());
         }
 
@@ -329,4 +374,4 @@ class BookingServiceCancelGetListTest {
                     .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         }
     }
-}
+}

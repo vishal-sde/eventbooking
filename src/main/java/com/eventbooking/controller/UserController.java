@@ -1,6 +1,7 @@
 package com.eventbooking.controller;
 
 import com.eventbooking.dto.UserDto;
+import com.eventbooking.service.AccountDeletionService;
 import com.eventbooking.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class UserController {
     private final UserService userService;
+    private final AccountDeletionService accountDeletionService;
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
@@ -36,6 +38,13 @@ public class UserController {
     @PutMapping("/me/password")
     public void changePassword(Authentication authentication, @Valid @RequestBody UserDto.PasswordChangeRequest request) {
         userService.changePassword(authentication.getName(), request);
+    }
+
+    /** Erases the caller's personal data. Body: {"confirmation": "DELETE"}. Their tokens stop working. */
+    @PostMapping("/me/delete")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteAccount(Authentication authentication, @RequestBody UserDto.DeleteAccountRequest request) {
+        accountDeletionService.delete(authentication.getName(), request.confirmation());
     }
 
     @GetMapping("/{id}")

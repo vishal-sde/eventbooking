@@ -35,6 +35,14 @@ public class User {
     @Column(nullable = false)
     private Role role;
 
+    /** Shown as "Hosted by ..." on this organizer's events; null means use {@link #name}. */
+    @Column(name = "host_name", length = 80)
+    private String hostName;
+
+    /** Commission override in basis points (250 = 2.5%); null means the platform default. */
+    @Column(name = "commission_bps")
+    private Integer commissionBps;
+
     @Column(nullable = false)
     private boolean emailVerified;
 

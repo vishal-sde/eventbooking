@@ -42,9 +42,22 @@ public class BookingService {
         requireOwnerOrAdmin(user);
 
 
-        return lockService.executeWithLock(request.getEventId(),
+        BookingDto.Response created = lockService.executeWithLock(request.getEventId(),
                 () -> tx.execute(status ->  processCreate(request, user)));
+        // Free RSVPs are confirmed on the spot. Email only after the transaction has committed,
+        // so a rolled-back booking never produces a confirmation.
+        if (created != null && created.getStatus() == BookingStatus.CONFIRMED) {
+            bookingRepository.findByBookingRefWithDetails(created.getBookingRef())
+                    .ifPresent(emailService::sendBookingConfirmation);
+        } else if (created != null && created.getStatus() == BookingStatus.APPLIED) {
+            bookingRepository.findByBookingRefWithDetails(created.getBookingRef())
+                    .ifPresent(emailService::sendApplicationReceived);
+        }
+        return created;
     }
+
+    /** How long a paid booking holds its seats before payment must start. */
+    static final int PAYMENT_HOLD_MINUTES = 5;
 
     private static final java.util.regex.Pattern IDEMPOTENCY_KEY =
             java.util.regex.Pattern.compile("^[A-Za-z0-9_-]{8,100}$");
@@ -71,6 +84,9 @@ public class BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Event not found: " + request.getEventId()));
 
+        if (event.getApprovalStatus() != com.eventbooking.entity.ApprovalStatus.APPROVED) {
+            throw new IllegalStateException("This event is not open for booking");
+        }
         if(event.getStatus()==Status.SOLD_OUT){
             throw new SeatsUnavailableException("Event is sold out");
         }
@@ -78,14 +94,33 @@ public class BookingService {
                 !event.getEventDate().isAfter(now)) {
             throw new IllegalStateException("This event is not open for booking");
         }
+        if (event.getRegistrationDeadline() != null && !now.isBefore(event.getRegistrationDeadline())) {
+            throw new IllegalStateException("Registration for this event has closed");
+        }
         if(bookingRepository.existsByUserIdAndEventIdAndStatusIn(
-                user.getId(),event.getId(),BookingStatus.SEAT_HOLDING)){
-            throw new DuplicateBookingException("You already have an active booking for this event");
+                user.getId(),event.getId(),BookingStatus.ACTIVE)){
+            throw new DuplicateBookingException("You're already registered for this event");
         }
         if (bookingRepository.findByUserIdAndEventIdAndStatus(
                 user.getId(), event.getId(), BookingStatus.CONFIRMED).isPresent()) {
             throw new DuplicateBookingException(
                     "You already have a confirmed booking for this event");
+        }
+        // Check the registration form before any seat is reserved.
+        String answers = RegistrationForms.answersJson(RegistrationForms.validateAnswers(
+                RegistrationForms.parse(event.getRegistrationQuestions()), request.getAnswers()));
+        if (event.isRequiresApproval()) {
+            // Shortlisting: the application holds no seat. A seat is reserved only on approval.
+            Booking application = bookingRepository.save(Booking.builder()
+                    .user(user)
+                    .event(event)
+                    .seatsBooked(request.getSeatsRequired())
+                    .totalAmount(BigDecimal.ZERO)
+                    .status(BookingStatus.APPLIED)
+                    .answers(answers)
+                    .build());
+            log.info("Application {} for event {}", application.getBookingRef(), event.getId());
+            return BookingDto.Response.from(application);
         }
         if(eventRepository.reserveSeats(event.getId(),request.getSeatsRequired(),now)==0){
             throw new SeatsUnavailableException("Not enough seats available");
@@ -100,19 +135,24 @@ public class BookingService {
             event.setStatus(Status.SOLD_OUT);
         }
 
+        BigDecimal total = event.getTicketPrice().multiply(BigDecimal.valueOf(request.getSeatsRequired()));
+        // A free event is an RSVP: nothing to pay, so no hold and no expiry. Paid events keep the
+        // short PENDING hold that the expiry job releases if payment never arrives.
+        boolean free = total.signum() == 0;
         Booking booking = Booking.builder()
                 .user(user)
                 .event(event)
                 .seatsBooked(request.getSeatsRequired())
-                .totalAmount(event.getTicketPrice().multiply(BigDecimal.valueOf(request.getSeatsRequired())))
-                .status(BookingStatus.PENDING)
-                .expiresAt(LocalDateTime.now().plusMinutes(5))
+                .totalAmount(total)
+                .status(free ? BookingStatus.CONFIRMED : BookingStatus.PENDING)
+                .answers(answers)
+                .expiresAt(free ? null : LocalDateTime.now().plusMinutes(PAYMENT_HOLD_MINUTES))
                 .build();
 
         Booking saved = bookingRepository.save(booking);
         eventRepository.markSoldOutIfEmpty(event.getId(),now);
-        log.info("Booking confirmed: {} event: {} seats: {}",
-                saved.getBookingRef(), event.getName(), request.getSeatsRequired());
+        log.info("Booking {} ({}) event: {} seats: {}", saved.getBookingRef(), saved.getStatus(),
+                event.getName(), request.getSeatsRequired());
         return BookingDto.Response.from(saved);
     }
 
@@ -133,8 +173,24 @@ public class BookingService {
             if (booking.getStatus() == BookingStatus.CANCELLED) {
                 throw new IllegalStateException("Booking is already cancelled");
             }
+            if (booking.getStatus() == BookingStatus.APPLIED) {
+                // Withdrawing an application: it never held a seat, so there is nothing to release.
+                if (bookingRepository.decideApplication(booking.getId(), BookingStatus.CANCELLED, now) == 0) {
+                    throw new IllegalStateException("This application has already been decided");
+                }
+                return BookingDto.Response.from(bookingRepository.findByBookingRefWithDetails(reference).orElseThrow());
+            }
+            // Refunds are not automated yet: cancelling a paid booking here would free the seat
+            // and keep the money. Unpaid holds (PENDING) and free RSVPs can still be cancelled.
+            if (booking.getStatus() == BookingStatus.CONFIRMED && booking.getTotalAmount().signum() > 0) {
+                throw new IllegalStateException(
+                        "Paid bookings can't be cancelled online yet. Please contact the organizer about a refund.");
+            }
             if(!booking.getEvent().getEventDate().isAfter(now)){
                 throw new IllegalStateException("Past event bookings cannot be cancelled");
+            }
+            if (booking.getCheckedInAt() != null) {
+                throw new IllegalStateException("This ticket has already been used at the door and cannot be cancelled");
             }
             if(bookingRepository.claimForCancel(booking.getId(),now)==0){
                 throw new IllegalStateException("Booking is already cancelled");

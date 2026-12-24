@@ -83,7 +83,7 @@ class EventControllerTest {
         @DisplayName("returns 201 when caller has ROLE_ADMIN")
         void createsEvent_asAdmin() throws Exception {
             EventDto.CreateRequest createRequest = validCreateRequest();
-            when(eventService.create(any(EventDto.CreateRequest.class))).thenReturn(sampleResponse());
+            when(eventService.create(any(EventDto.CreateRequest.class), any())).thenReturn(sampleResponse());
 
             mockMvc.perform(post("/api/events")
                             .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
@@ -94,7 +94,7 @@ class EventControllerTest {
                     .andExpect(jsonPath("$.name").value("Coldplay Live"))
                     .andExpect(jsonPath("$.status").value("UPCOMING"));
 
-            verify(eventService).create(any(EventDto.CreateRequest.class));
+            verify(eventService).create(any(EventDto.CreateRequest.class), any());
         }
 
         @Test
@@ -151,7 +151,7 @@ class EventControllerTest {
         @Test
         @DisplayName("returns 200 without authentication (public endpoint)")
         void getsEvent_whenPublic() throws Exception {
-            when(eventService.get(1L)).thenReturn(sampleResponse());
+            when(eventService.get(eq(1L), any())).thenReturn(sampleResponse());
 
             mockMvc.perform(get("/api/events/1"))
                     .andExpect(status().isOk())
@@ -161,7 +161,7 @@ class EventControllerTest {
         @Test
         @DisplayName("returns 404 when event does not exist")
         void returns404_whenMissing() throws Exception {
-            when(eventService.get(99L)).thenThrow(new ResourceNotFoundException("Event not found: 99"));
+            when(eventService.get(eq(99L), any())).thenThrow(new ResourceNotFoundException("Event not found: 99"));
 
             mockMvc.perform(get("/api/events/99"))
                     .andExpect(status().isNotFound())
@@ -221,7 +221,7 @@ class EventControllerTest {
                     .eventDate(LocalDateTime.now().plusDays(60))
                     .ticketPrice(new BigDecimal("150.0"))
                     .build();
-            when(eventService.update(eq(1L), any(EventDto.UpdateRequest.class))).thenReturn(sampleResponse());
+            when(eventService.update(eq(1L), any(EventDto.UpdateRequest.class), any())).thenReturn(sampleResponse());
 
             mockMvc.perform(put("/api/events/1")
                             .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
@@ -258,7 +258,7 @@ class EventControllerTest {
                     .eventDate(LocalDateTime.now().plusDays(60))
                     .ticketPrice(new BigDecimal("150.0"))
                     .build();
-            when(eventService.update(eq(1L), any(EventDto.UpdateRequest.class)))
+            when(eventService.update(eq(1L), any(EventDto.UpdateRequest.class), any()))
                     .thenThrow(new IllegalStateException("Only upcoming events can be updated"));
 
             mockMvc.perform(put("/api/events/1")
@@ -281,7 +281,7 @@ class EventControllerTest {
         void cancelsEvent_asAdmin() throws Exception {
             EventDto.Response cancelled = sampleResponse();
             cancelled.setStatus(Status.CANCELLED);
-            when(eventService.cancel(1L)).thenReturn(cancelled);
+            when(eventService.cancel(eq(1L), any())).thenReturn(cancelled);
 
             mockMvc.perform(delete("/api/events/1")
                             .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))

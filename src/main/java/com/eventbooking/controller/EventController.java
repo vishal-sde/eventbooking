@@ -4,6 +4,7 @@ import com.eventbooking.dto.EventDto;
 import com.eventbooking.dto.PagedResponse;
 import com.eventbooking.entity.Category;
 import com.eventbooking.entity.Status;
+import com.eventbooking.service.Actor;
 import com.eventbooking.service.EventService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -11,6 +12,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -27,9 +30,10 @@ public class EventController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('ADMIN')")
-    public EventDto.Response create(@Valid @RequestBody EventDto.CreateRequest request) {
-        return eventService.create(request);
+    @PreAuthorize("hasAnyRole('ADMIN','ORGANIZER')")
+    public EventDto.Response create(@Valid @RequestBody EventDto.CreateRequest request,
+                                    @AuthenticationPrincipal Jwt jwt) {
+        return eventService.create(request, Actor.from(jwt));
     }
 
     @GetMapping("/categories")
@@ -37,9 +41,15 @@ public class EventController {
         return Category.values();
     }
 
+    /** Cities that have upcoming events, with how many; public. */
+    @GetMapping("/cities")
+    public List<EventDto.City> cities() {
+        return eventService.cities();
+    }
+
     @GetMapping("/{id}")
-    public EventDto.Response get(@PathVariable Long id) {
-        return eventService.get(id);
+    public EventDto.Response get(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        return eventService.get(id, Actor.from(jwt));
     }
 
     @GetMapping
@@ -61,12 +71,15 @@ public class EventController {
     }
 
     @PutMapping("/{id}")
-    public EventDto.Response update(@PathVariable Long id, @Valid @RequestBody EventDto.UpdateRequest request) {
-        return eventService.update(id, request);
+    @PreAuthorize("hasAnyRole('ADMIN','ORGANIZER')")
+    public EventDto.Response update(@PathVariable Long id, @Valid @RequestBody EventDto.UpdateRequest request,
+                                    @AuthenticationPrincipal Jwt jwt) {
+        return eventService.update(id, request, Actor.from(jwt));
     }
 
     @DeleteMapping("/{id}")
-    public EventDto.Response cancel(@PathVariable Long id) {
-        return eventService.cancel(id);
+    @PreAuthorize("hasAnyRole('ADMIN','ORGANIZER')")
+    public EventDto.Response cancel(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        return eventService.cancel(id, Actor.from(jwt));
     }
 }

@@ -2,6 +2,7 @@ package com.eventbooking.repository;
 
 import com.eventbooking.entity.WishlistItem;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -18,4 +19,8 @@ public interface WishlistRepository extends JpaRepository<WishlistItem, Long> {
     List<WishlistItem> findByUserIdWithEvent(@Param("userId") Long userId);
 
     void deleteByUserIdAndEventId(Long userId, Long eventId);
+
+    @Modifying
+    @Query("delete from WishlistItem w where w.user.id = :userId")
+    int deleteAllForUser(@Param("userId") Long userId);
 }

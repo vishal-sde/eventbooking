@@ -1,10 +1,13 @@
 package com.eventbooking.dto;
 
+import com.eventbooking.entity.ApprovalStatus;
 import com.eventbooking.entity.Category;
 import com.eventbooking.entity.Event;
 import com.eventbooking.entity.Status;
 import jakarta.validation.constraints.*;
 import lombok.*;
+
+import java.util.List;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -42,10 +45,24 @@ public class EventDto {
         private Category category;
 
         @Size(max = 500, message = "Image URL is too long")
+        // Uploaded posters only: an outside link lets its owner log every visitor and swap the
+        // picture after the event was approved.
+        @Pattern(regexp = "^/media/[0-9]{1,18}$", message = "Upload the poster image instead of linking to it")
         private String imageUrl;
 
         @Size(max = 4000, message = "Description is too long")
         private String description;
+
+        /** Shortlisting: registrations wait for approval. Free events only for now. */
+        private Boolean requiresApproval;
+
+        /** Optional: no registrations after this time. Must be before the event starts. */
+        private LocalDateTime registrationDeadline;
+
+        /** Registration form. On update, leaving it out keeps the current questions; [] removes them. */
+        @jakarta.validation.Valid
+        @Size(max = 10, message = "An event can have at most 10 questions")
+        private List<com.eventbooking.dto.RegistrationQuestion> questions;
     }
 
     @Getter
@@ -74,10 +91,24 @@ public class EventDto {
         private Category category;
 
         @Size(max = 500, message = "Image URL is too long")
+        // Uploaded posters only: an outside link lets its owner log every visitor and swap the
+        // picture after the event was approved.
+        @Pattern(regexp = "^/media/[0-9]{1,18}$", message = "Upload the poster image instead of linking to it")
         private String imageUrl;
 
         @Size(max = 4000, message = "Description is too long")
         private String description;
+
+        /** Shortlisting: registrations wait for approval. Free events only for now. */
+        private Boolean requiresApproval;
+
+        /** Optional: no registrations after this time. Must be before the event starts. */
+        private LocalDateTime registrationDeadline;
+
+        /** Registration form. On update, leaving it out keeps the current questions; [] removes them. */
+        @jakarta.validation.Valid
+        @Size(max = 10, message = "An event can have at most 10 questions")
+        private List<com.eventbooking.dto.RegistrationQuestion> questions;
     }
 
     @Getter
@@ -100,6 +131,16 @@ public class EventDto {
         private String imageUrl;
         private String description;
         private String cancellationPolicy;
+        private Long organizerId;
+        /** "Hosted by ..." name; filled in by HostNames on public responses. */
+        private String organizerName;
+        private ApprovalStatus approvalStatus;
+        private String rejectionReason;
+        private List<RegistrationQuestion> questions;
+        private boolean requiresApproval;
+        private LocalDateTime registrationDeadline;
+        /** True while new registrations are accepted (deadline not passed, event still upcoming). */
+        private boolean registrationOpen;
         private Long version;
         private LocalDateTime createdAt;
         private LocalDateTime updatedAt;
@@ -119,7 +160,18 @@ public class EventDto {
                     .category(event.getCategory())
                     .imageUrl(event.getImageUrl())
                     .description(event.getDescription())
-                    .cancellationPolicy("Full refund up to 48 hours before the event. No refunds within 48 hours of the event start time.")
+                    // Refunds are not automated yet, so promise nothing the platform can't do.
+                    .cancellationPolicy(event.getTicketPrice() != null && event.getTicketPrice().signum() > 0
+                            ? "Tickets can't be cancelled online yet. Contact the organizer about refunds." : null)
+                    .questions(com.eventbooking.service.RegistrationForms.parse(event.getRegistrationQuestions()))
+                    .requiresApproval(event.isRequiresApproval())
+                    .registrationDeadline(event.getRegistrationDeadline())
+                    .registrationOpen(event.getStatus() == com.eventbooking.entity.Status.UPCOMING
+                            && (event.getRegistrationDeadline() == null
+                                || LocalDateTime.now().isBefore(event.getRegistrationDeadline())))
+                    .organizerId(event.getOrganizerId())
+                    .approvalStatus(event.getApprovalStatus())
+                    .rejectionReason(event.getRejectionReason())
                     .version(event.getVersion())
                     .createdAt(event.getCreatedAt())
                     .updatedAt(event.getUpdatedAt())
@@ -127,4 +179,15 @@ public class EventDto {
 
         }
     }
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class RejectRequest {
+        @NotBlank(message = "A reason is required so the organizer can fix the event")
+        @Size(max = 500, message = "Reason is too long")
+        private String reason;
+    }
+    public record City(String name, int events) {}
 }

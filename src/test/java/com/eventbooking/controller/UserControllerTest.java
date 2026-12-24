@@ -6,6 +6,7 @@ import com.eventbooking.entity.Role;
 import com.eventbooking.exception.DuplicateResourceException;
 import com.eventbooking.exception.ResourceNotFoundException;
 import com.eventbooking.repository.UserRepository;
+import com.eventbooking.service.AccountDeletionService;
 import com.eventbooking.service.UserService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -46,6 +47,9 @@ class UserControllerTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private AccountDeletionService accountDeletionService;
 
     private UserDto.CreateRequest validCreateRequest() {
         return UserDto.CreateRequest.builder()
@@ -188,6 +192,35 @@ class UserControllerTest {
                     .andExpect(status().isForbidden());
 
             verifyNoInteractions(userService);
+        }
+    }
+
+    @Nested
+    @DisplayName("POST /api/users/me/delete")
+    class DeleteAccount {
+
+        @Test
+        @DisplayName("deletes the signed-in user's own account")
+        void deletesOwnAccount() throws Exception {
+            mockMvc.perform(post("/api/users/me/delete")
+                            .with(jwt().jwt(j -> j.subject("jane@example.com"))
+                                    .authorities(new SimpleGrantedAuthority("ROLE_USER")))
+                            .contentType("application/json")
+                            .content("{\"confirmation\":\"DELETE\"}"))
+                    .andExpect(status().isNoContent());
+
+            verify(accountDeletionService).delete("jane@example.com", "DELETE");
+        }
+
+        @Test
+        @DisplayName("returns 401 without a token")
+        void requiresSignIn() throws Exception {
+            mockMvc.perform(post("/api/users/me/delete")
+                            .contentType("application/json")
+                            .content("{\"confirmation\":\"DELETE\"}"))
+                    .andExpect(status().isUnauthorized());
+
+            verifyNoInteractions(accountDeletionService);
         }
     }
 }

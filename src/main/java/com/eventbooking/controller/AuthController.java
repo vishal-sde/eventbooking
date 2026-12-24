@@ -34,6 +34,8 @@ public class AuthController {
     private final UserService userService;
     private final AuthenticationManager authenticationManager;
     private final JwtEncoder jwtEncoder;
+    private final com.eventbooking.service.EmailLoginService emailLoginService;
+    private final com.eventbooking.service.LoginGuard loginGuard;
 
     @Value("${app.jwt.expiration-minutes:120}")
     private long expirationMinutes;
@@ -45,10 +47,20 @@ public class AuthController {
 
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.email().trim().toLowerCase(), request.password()));
+        String email = request.email().trim().toLowerCase();
+        loginGuard.checkNotLocked(email);
+        Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(email, request.password()));
+        } catch (org.springframework.security.core.AuthenticationException e) {
+            loginGuard.recordFailure(email);
+            throw e;
+        }
         userService.requireVerified(authentication.getName());
         UserDto.Response user = userService.getByEmail(authentication.getName());
+        loginGuard.requireSecondFactor(user, request.totp());
+        loginGuard.recordSuccess(email);
         return issueToken(user);
     }
 
@@ -98,7 +110,30 @@ public class AuthController {
             throw new BadCredentialsException("Google account email is not verified");
         }
         UserDto.Response user = userService.findOrCreateOAuthUser(email, (name != null && !name.isBlank()) ? name : email);
+        if (user.getRole() == com.eventbooking.entity.Role.ADMIN) {
+            // A Google account alone must not grant admin: admins use their password (and code).
+            throw new IllegalStateException("Admins sign in with their password");
+        }
         return issueToken(user);
+    }
+
+    /** Passwordless sign-in, step 1: always 204, so it never reveals whether the email has an account. */
+    @PostMapping("/email-code")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void emailCode(@Valid @RequestBody com.eventbooking.dto.EmailCodeDto.StartRequest request) {
+        emailLoginService.start(request.email(), request.name(), request.phone());
+    }
+
+    /** Passwordless sign-in, step 2: the code from the email; creates the account on first use. */
+    @PostMapping("/email-code/verify")
+    public LoginResponse emailCodeVerify(@Valid @RequestBody com.eventbooking.dto.EmailCodeDto.VerifyRequest request) {
+        return issueToken(emailLoginService.verify(request.email(), request.code()));
+    }
+
+    /** Upgrades the caller to ORGANIZER and returns a fresh token carrying the new role. */
+    @PostMapping("/become-organizer")
+    public LoginResponse becomeOrganizer(Authentication authentication) {
+        return issueToken(userService.becomeOrganizer(authentication.getName()));
     }
 
     @GetMapping("/me")
@@ -150,7 +185,8 @@ public class AuthController {
         return decoder;
     }
 
-    public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {}
+    /** {@code totp} is only needed for an admin account with two-step sign-in turned on. */
+    public record LoginRequest(@NotBlank @Email String email, @NotBlank String password, String totp) {}
     public record GoogleLoginRequest(@NotBlank String credential) {}
     public record LoginResponse(String token, String tokenType, Instant expiresAt, UserDto.Response user) {}
 }

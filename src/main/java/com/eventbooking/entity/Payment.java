@@ -44,6 +44,10 @@ public class Payment {
     @Column(length = 255)
     private String failureReason;
 
+    /** The provider's fee for this payment (including its tax), once known. */
+    @Column(name = "gateway_fee", precision = 12, scale = 2)
+    private BigDecimal gatewayFee;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

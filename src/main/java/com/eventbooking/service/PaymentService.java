@@ -38,6 +38,7 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
     private final EmailService emailService;
+    private final SettlementLedger ledger;
     private final TransactionTemplate tx;
 
     @Value("${app.payments.currency:INR}")
@@ -149,6 +150,38 @@ public class PaymentService {
         }
     }
 
+    // ── 3. reconciliation: retry a refund that failed earlier ────────────────
+
+    /**
+     * Claims a REFUND_FAILED payment and tries the refund again. Returns true if the money went
+     * back. The claim is an atomic status change, so two app instances never refund the same row.
+     */
+    public boolean retryRefund(Payment payment) {
+        if (payment.getProviderPaymentId() == null) {
+            log.error("Payment {} is REFUND_FAILED without a provider payment id: refund by hand", payment.getId());
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        Integer claimed = tx.execute(status -> paymentRepository.transition(payment.getId(),
+                PaymentStatus.REFUND_FAILED, PaymentStatus.REFUND_PENDING, "Retrying refund", now));
+        if (claimed == null || claimed == 0) {
+            return false;
+        }
+        try {
+            String refundId = gateway.refund(payment.getProviderPaymentId(), payment.getAmount(), payment.getCurrency());
+            tx.executeWithoutResult(status -> paymentRepository.transition(payment.getId(),
+                    PaymentStatus.REFUND_PENDING, PaymentStatus.REFUNDED, truncate("refund " + refundId), LocalDateTime.now()));
+            log.info("Refund retry succeeded for payment {}: {}", payment.getId(), refundId);
+            return true;
+        } catch (RuntimeException e) {
+            log.error("Refund retry failed for payment {} (provider payment {}): {}",
+                    payment.getId(), payment.getProviderPaymentId(), e.getMessage());
+            tx.executeWithoutResult(status -> paymentRepository.transition(payment.getId(),
+                    PaymentStatus.REFUND_PENDING, PaymentStatus.REFUND_FAILED, truncate(e.getMessage()), LocalDateTime.now()));
+            return false;
+        }
+    }
+
     // ── shared settlement ────────────────────────────────────────────────────
 
     /** Checks the amount, then records the payment and confirms the booking atomically. */
@@ -168,9 +201,14 @@ public class PaymentService {
             if (paymentRepository.markSucceeded(payment.getId(), verified.paymentId(), now) == 0) {
                 return Outcome.ALREADY_PROCESSED;      // a parallel request got there first
             }
-            return bookingRepository.confirmPaid(payment.getBookingId()) == 1
-                    ? Outcome.CONFIRMED
-                    : Outcome.LATE;                    // booking was cancelled/expired and seats released
+            if (verified.fee() != null) {
+                paymentRepository.setGatewayFee(payment.getId(), verified.fee());
+            }
+            if (bookingRepository.confirmPaid(payment.getBookingId()) == 1) {
+                ledger.recordSale(payment, verified.fee());   // same transaction: no sale without a ledger line
+                return Outcome.CONFIRMED;
+            }
+            return Outcome.LATE;                       // booking was cancelled/expired and seats released
         });
 
         if (outcome == Outcome.LATE) {
@@ -256,4 +294,4 @@ public class PaymentService {
         if (s == null) return null;
         return s.length() <= 255 ? s : s.substring(0, 255);
     }
-}
+}

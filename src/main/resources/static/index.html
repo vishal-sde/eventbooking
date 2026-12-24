@@ -2,30 +2,25 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <script>
-        (function () {
-            var saved = localStorage.getItem("evently_theme");
-            var theme = saved || "light";
-            if (theme === "dark") document.documentElement.setAttribute("data-theme", "dark");
-        })();
-    </script>
+    <!-- External file, not inline: the Content-Security-Policy allows scripts from this site only. -->
+    <script src="/js/boot.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Discover events and reserve your seats with Evently.">
-    <title>Evently | Find your next experience</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <meta name="description" content="Find meetups, workshops and community events near you and register in seconds. Organizers collect registrations, shortlist people and check them in with QR tickets.">
+    <meta name="theme-color" content="#ffffff">
+    <title>Evently | Meetups, workshops and community events</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
 <header class="site-header">
     <a class="brand" href="#home" aria-label="Evently home"><span class="brand-mark">E</span>Evently</a>
     <nav class="main-nav" aria-label="Main navigation">
-        <a href="#events">Events</a>
-        <a href="#dashboard" id="dashboardLink" class="hidden">My bookings</a>
-        <a href="#profile" id="profileLink" class="hidden">My profile</a>
-        <a href="#wishlist" id="wishlistLink" class="hidden">Wishlist</a>
-        <a href="#admin" id="adminLink" class="hidden">Admin</a>
+        <a href="#home" data-nav="home">Explore</a>
+        <a href="#dashboard" id="dashboardLink" class="hidden" data-nav="dashboard">Tickets</a>
+        <a href="#wishlist" id="wishlistLink" class="hidden" data-nav="wishlist">Saved</a>
+        <a href="#admin" id="adminLink" class="hidden" data-nav="admin">Host</a>
+        <a href="#profile" id="profileLink" class="hidden" data-nav="profile">Profile</a>
     </nav>
     <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle dark mode" aria-pressed="false" title="Toggle dark mode">🌙</button>
     <div class="auth-actions" id="guestActions">
@@ -40,87 +35,189 @@
 </header>
 
 <main>
-    <section class="hero" id="home">
-        <div class="hero-orb orb-one"></div><div class="hero-orb orb-two"></div>
-        <div class="hero-content">
-            <span class="eyebrow">Moments worth showing up for</span>
-            <h1>Find your next<br><em>great experience.</em></h1>
-            <p>Discover local events, reserve seats in seconds, and keep every plan in one simple place.</p>
-            <div class="hero-actions">
-                <a class="button button-primary large" href="#events">Explore events</a>
-                <button class="button button-light large" data-open="registerModal" id="heroRegisterBtn">Create account</button>
+    <section class="discover" id="home" data-route="home">
+        <div class="discover-inner">
+            <div class="discover-title">
+                <h1>Events in</h1>
+                <button type="button" class="city-button" id="cityButton" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span id="cityLabel">All cities</span><span class="city-caret" aria-hidden="true">▾</span></button>
+            </div>
+            <p class="discover-sub">Meetups, workshops and community events near you. Register in seconds, get your ticket by email.</p>
+            <label class="search-box"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="eventSearch" type="search" placeholder="Search events, venues or hosts" autocomplete="off" enterkeyhint="search"></label>
+            <div class="quick-chips" id="quickChips" role="group" aria-label="Filters">
+                <button type="button" class="chip chip-filter" id="filterToggle" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="visually-hidden">Filters</span><span class="filter-count hidden" id="filterCount">0</span></button>
+                <button type="button" class="chip" data-quick="today" aria-pressed="false">Today</button>
+                <button type="button" class="chip" data-quick="weekend" aria-pressed="false">This weekend</button>
+                <button type="button" class="chip" data-quick="free" aria-pressed="false">Free</button>
+                <button type="button" class="chip" data-quick="open" aria-pressed="false">Open now</button>
+                <span class="chip-divider" aria-hidden="true"></span>
+                <div class="category-chips" id="categoryChips" role="group" aria-label="Categories"></div>
             </div>
         </div>
-        <aside class="spotlight-card" id="spotlightCard">
-            <div class="spotlight-date"><span>UP</span><strong>NEXT</strong></div>
-            <div><span class="tag">Featured event</span><h2>Loading events...</h2><p>Fresh experiences are on the way.</p></div>
+    </section>
+
+    <section class="section events-section" id="events" data-route="home">
+        <div class="events-head"><h2 id="eventsHeading">Upcoming events</h2><span id="eventsCount"></span></div>
+        <div class="event-grid" id="eventGrid"></div>
+        <div class="empty-state hidden" id="eventsEmpty"><strong>No events found</strong><span>Try changing your search or filters, or check back soon for new experiences.</span><button type="button" class="button button-outline compact" id="emptyClearFilters">Clear filters</button></div>
+        <aside class="host-band">
+            <div>
+                <h2>Running a meetup, workshop or college event?</h2>
+                <p>Stop juggling Google Forms, spreadsheets and phone calls. Collect registrations with your own questions, shortlist who gets in, and check people in with QR tickets. Free for free events.</p>
+            </div>
+            <button type="button" class="button button-dark" id="hostBandButton">Host an event</button>
         </aside>
     </section>
 
-    <section class="section events-section" id="events">
-        <div class="section-heading">
-            <div><span class="eyebrow dark">Curated for you</span><h2>Upcoming events</h2></div>
-            <div class="event-tools">
-                <label class="search-box"><span aria-hidden="true">⌕</span><input id="eventSearch" type="search" placeholder="Search events, venues or cities"></label>
-                <select id="availabilityFilter" aria-label="Filter by availability"><option value="0">All availability</option><option value="1">Seats available</option><option value="5">5+ seats</option></select>
-            </div>
-        </div>
-        <div class="filter-bar" id="filterBar">
-            <div class="category-chips" id="categoryChips">
-                <button type="button" class="chip active" data-category="">All</button>
-            </div>
-            <div class="filter-extra">
-                <label class="filter-field">City<input id="cityFilter" type="text" placeholder="Any city"></label>
-                <label class="filter-field">From date<input id="dateFilter" type="date"></label>
-                <label class="filter-field">Min price<input id="minPriceFilter" type="number" min="0" placeholder="0"></label>
-                <label class="filter-field">Max price<input id="maxPriceFilter" type="number" min="0" placeholder="Any"></label>
-                <button type="button" class="text-button" id="clearFilters">Clear filters</button>
-            </div>
-        </div>
-        <div class="event-grid" id="eventGrid"></div>
-        <div class="empty-state hidden" id="eventsEmpty"><strong>No events found</strong><span>Try changing your search or filters, or check back soon for new experiences.</span><button type="button" class="button button-outline compact" id="emptyClearFilters">Clear filters</button></div>
-    </section>
-
-    <section class="section dashboard-section hidden" id="dashboard">
-        <div class="section-heading"><div><span class="eyebrow dark">Your plans</span><h2>My bookings</h2></div><button class="button button-outline" id="refreshBookings">Refresh</button></div>
-        <div class="stats-row">
-            <article><span>Confirmed</span><strong id="confirmedCount">0</strong></article>
-            <article><span>Seats reserved</span><strong id="seatCount">0</strong></article>
-            <article><span>Total booked</span><strong id="spentAmount">₹0</strong></article>
+    <section class="section dashboard-section hidden" id="dashboard" data-route="dashboard">
+        <div class="section-heading"><div><h2>Your tickets</h2></div></div>
+        <div class="segmented" role="tablist" aria-label="Bookings">
+            <button type="button" role="tab" class="segment active" data-booking-tab="upcoming" aria-selected="true">Upcoming <span id="upcomingCount">0</span></button>
+            <button type="button" role="tab" class="segment" data-booking-tab="past" aria-selected="false">Past &amp; cancelled <span id="pastCount">0</span></button>
         </div>
         <div class="booking-list" id="bookingList"></div>
     </section>
 
-    <section class="section profile-section hidden" id="profile">
-        <div class="section-heading"><div><span class="eyebrow dark">Your account</span><h2>My profile</h2></div></div>
-        <div class="admin-layout">
-            <form class="panel event-form" id="profileForm">
-                <div class="panel-heading"><h3>Profile details</h3></div>
-                <label>Email<input id="profileEmailField" type="email" disabled></label>
-                <label>Full name<input name="name" required maxlength="120"></label>
-                <label>Phone<input name="phone" required inputmode="tel" pattern="[+]?[0-9]{10,15}"></label>
-                <button class="button button-primary full" type="submit" id="profileSubmit">Save changes</button>
-            </form>
-            <form class="panel event-form" id="passwordForm">
-                <div class="panel-heading"><h3>Change password</h3></div>
+    <section class="section profile-section hidden" id="profile" data-route="profile">
+        <a class="account-card" href="#account">
+            <span class="account-avatar" id="accountAvatar">U</span>
+            <span class="account-id"><strong id="accountName">Your account</strong><small id="accountEmail"></small><span class="role-pill" id="accountRole">Member</span></span>
+            <span class="account-edit">Edit<i aria-hidden="true">›</i></span>
+        </a>
+        <div class="menu-group">
+            <h3>Your activity</h3>
+            <div class="menu-list">
+            <a class="menu-item" href="#dashboard"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4Z"/></svg><span><strong>Your tickets</strong><small><span id="menuBookingsSub">Tickets, upcoming and past events</span></small></span><i aria-hidden="true">›</i></a>
+            <a class="menu-item" href="#wishlist"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg><span><strong>Saved events</strong><small>Events you've hearted</small></span><i aria-hidden="true">›</i></a>
+            </div>
+        </div>
+        <div class="menu-group">
+            <h3>Hosting</h3>
+            <div class="menu-list">
+            <a class="menu-item" href="#admin" id="hostMenuLink"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span><strong>Host dashboard</strong><small>Your events, registrations and door check-in</small></span><i aria-hidden="true">›</i></a>
+            <a class="menu-item hidden" href="#earnings" id="earningsMenuLink"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 6V4h12v2"/></svg><span><strong>Earnings &amp; payouts</strong><small id="earningsMenuSub">Ticket sales, fees and your bank payouts</small></span><i aria-hidden="true">›</i></a>
+            <a class="menu-item hidden" href="#settlements" id="settlementsMenuLink"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 6V4h12v2"/></svg><span><strong>Settlements</strong><small>Verify organizers, pay out, commissions</small></span><i aria-hidden="true">›</i></a>
+            <button class="menu-item hidden" id="organizerCta" type="button" data-become-organizer><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span><strong>Become an organizer</strong><small>Publish your own events. Free for free events.</small></span><i aria-hidden="true">›</i></button>
+            <button class="menu-item" type="button" id="inviteOrganizerBtn"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span><strong>Invite an organizer</strong><small>Know someone still using Google Forms?</small></span><i aria-hidden="true">›</i></button>
+            </div>
+        </div>
+        <div class="menu-group">
+            <h3>Preferences</h3>
+            <div class="menu-list">
+            <a class="menu-item" href="#account"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span><strong>Account details</strong><small>Name, phone, password</small></span><i aria-hidden="true">›</i></a>
+            <a class="menu-item" href="#settings"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span><strong>Settings</strong><small><span id="menuSettingsSub">Sounds, dark mode, your city</span></small></span><i aria-hidden="true">›</i></a>
+            </div>
+        </div>
+        <div class="menu-group">
+            <h3>Support</h3>
+            <div class="menu-list">
+            <a class="menu-item" href="/help"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5h.01"/></svg><span><strong>Help centre</strong><small>Tickets, cancellations, sign-in codes</small></span><i aria-hidden="true">›</i></a>
+            <a class="menu-item" href="/terms"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span><strong>Terms of use</strong></span><i aria-hidden="true">›</i></a>
+            <a class="menu-item" href="/privacy"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span><strong>Privacy policy</strong></span><i aria-hidden="true">›</i></a>
+            <a class="menu-item" href="/refunds"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span><strong>Cancellation &amp; refunds</strong></span><i aria-hidden="true">›</i></a>
+            </div>
+        </div>
+        <button class="button button-outline full logout-button" type="button" id="accountLogout">Log out</button>
+        <p class="app-version">Evently · Made for meetups, workshops and college events</p>
+    </section>
+
+    <section class="section subview account-section hidden" id="account" data-route="account">
+        <div class="view-bar"><a class="back-button" href="#profile" aria-label="Back"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></a><h2>Account details</h2></div>
+        <form class="panel event-form" id="profileForm">
+            <label>Email<input id="profileEmailField" type="email" disabled></label>
+            <label>Full name<input name="name" required maxlength="120"></label>
+            <label>Phone<input name="phone" required inputmode="tel" pattern="[+]?[0-9]{10,15}"></label>
+            <label class="hidden" id="hostNameField">Host name <small class="field-hint">Shown as "By ..." on your events, e.g. GDG Pune. Leave empty to use your own name.</small><input name="hostName" maxlength="80" placeholder="Your club, community or company"></label>
+            <button class="button button-primary full" type="submit" id="profileSubmit">Save changes</button>
+        </form>
+        <details class="panel password-panel">
+            <summary>Change password</summary>
+            <form class="event-form" id="passwordForm">
+                <p class="field-hint">Signed in with Google or an email code? You don't need a password. Use "Forgot password" on the sign-in screen to set one.</p>
                 <label>Current password<input name="currentPassword" type="password" required autocomplete="current-password"></label>
                 <label>New password<input name="newPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
                 <label>Confirm new password<input name="confirmPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
                 <button class="button button-primary full" type="submit" id="passwordSubmit">Update password</button>
             </form>
+        </details>
+        <div class="danger-zone">
+            <button class="text-button danger-link" type="button" id="deleteAccountBtn">Delete account</button>
+            <small>Erases your personal details and cancels upcoming free registrations.</small>
         </div>
-        <div class="section-heading" style="margin-top:48px"><div><span class="eyebrow dark">History</span><h2>Booking history</h2></div></div>
-        <div class="booking-list" id="profileBookingList"></div>
     </section>
 
-    <section class="section wishlist-section hidden" id="wishlist">
-        <div class="section-heading"><div><span class="eyebrow dark">Saved for later</span><h2>My wishlist</h2></div></div>
+    <section class="section subview settings-section hidden" id="settings" data-route="settings">
+        <div class="view-bar"><a class="back-button" href="#profile" aria-label="Back"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></a><h2>Settings</h2></div>
+        <div class="panel settings-panel">
+            <h3 class="settings-group">Sound</h3>
+            <label class="switch-row"><span><strong>Sounds</strong><small>A short tone when you book, cancel or get scanned in</small></span><input type="checkbox" role="switch" id="soundSetting"><i aria-hidden="true"></i></label>
+            <label class="switch-row"><span><strong>Tap sounds</strong><small>A soft click on every button</small></span><input type="checkbox" role="switch" id="tapSoundSetting"><i aria-hidden="true"></i></label>
+            <h3 class="settings-group">Display</h3>
+            <label class="switch-row"><span><strong>Dark mode</strong><small>Easier on the eyes at night</small></span><input type="checkbox" role="switch" id="darkSetting"><i aria-hidden="true"></i></label>
+            <h3 class="settings-group">Location</h3>
+            <div class="switch-row"><span><strong>My city</strong><small id="settingsCity">All cities</small></span><button type="button" class="button button-outline compact" id="settingsCityButton">Change</button></div>
+        </div>
+    </section>
+
+    <section class="section wishlist-section hidden" id="wishlist" data-route="wishlist">
+        <div class="section-heading"><div><span class="eyebrow dark">Saved for later</span><h2>Saved events</h2></div></div>
         <div class="event-grid" id="wishlistGrid"></div>
         <div class="empty-state hidden" id="wishlistEmpty"><strong>Nothing saved yet</strong><span>Tap the heart on any event to save it here.</span></div>
     </section>
 
-    <section class="section admin-section hidden" id="admin">
-        <div class="section-heading"><div><span class="eyebrow dark">Control room</span><h2>Event management</h2></div></div>
+    <section class="section subview earnings-section hidden" id="earnings" data-route="earnings">
+        <div class="view-bar"><a class="back-button" href="#profile" aria-label="Back"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></a><h2>Earnings &amp; payouts</h2></div>
+        <div class="settle-totals" id="earningsTotals"></div>
+        <p class="field-hint settle-explainer" id="earningsExplainer"></p>
+        <div class="panel" id="payoutProfilePanel">
+            <div class="panel-heading"><h3>Payout details</h3><span id="payoutProfileStatus"></span></div>
+            <div id="payoutProfileView"></div>
+            <form class="event-form hidden" id="payoutProfileForm" autocomplete="off">
+                <p class="field-hint">Needed before you can sell paid tickets. We check these once, then send your ticket money here. Stored encrypted; only the last 4 digits are ever shown.</p>
+                <label>Legal name <small class="field-hint">As on PAN</small><input name="legalName" required maxlength="120"></label>
+                <label>PAN<input name="pan" required maxlength="10" pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" placeholder="ABCDE1234F" style="text-transform:uppercase"></label>
+                <div class="segmented payout-method" role="radiogroup" aria-label="Payout method">
+                    <label class="segment"><input type="radio" name="method" value="BANK" checked> Bank account</label>
+                    <label class="segment"><input type="radio" name="method" value="UPI"> UPI</label>
+                </div>
+                <div data-method-fields="BANK">
+                    <label>Account holder name<input name="accountHolder" maxlength="120"></label>
+                    <label>Account number<input name="accountNumber" inputmode="numeric" maxlength="22"></label>
+                    <label>Confirm account number<input name="accountNumberConfirm" inputmode="numeric" maxlength="22"></label>
+                    <label>IFSC<input name="ifsc" maxlength="11" placeholder="HDFC0001234" style="text-transform:uppercase"></label>
+                </div>
+                <div data-method-fields="UPI" class="hidden">
+                    <label>UPI ID<input name="upiId" maxlength="256" placeholder="name@okhdfcbank"></label>
+                </div>
+                <div class="form-actions"><button type="button" class="button button-ghost hidden" id="payoutProfileCancel">Cancel</button><button class="button button-primary" type="submit">Submit for verification</button></div>
+            </form>
+        </div>
+        <div class="panel">
+            <div class="panel-heading"><h3>By event</h3><button type="button" class="button button-outline compact" id="earningsCsv">Download report</button></div>
+            <div id="earningsEvents"></div>
+        </div>
+        <div class="panel">
+            <div class="panel-heading"><h3>Payouts</h3></div>
+            <div id="earningsPayouts"></div>
+        </div>
+    </section>
+
+    <section class="section subview settlements-section hidden" id="settlements" data-route="settlements">
+        <div class="view-bar"><a class="back-button" href="#profile" aria-label="Back"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></a><h2>Settlements</h2></div>
+        <div class="segmented" role="tablist" aria-label="Settlements">
+            <button type="button" role="tab" class="segment active" data-settle-tab="verify" aria-selected="true">Verify <span id="settleVerifyCount">0</span></button>
+            <button type="button" role="tab" class="segment" data-settle-tab="balances" aria-selected="false">Balances</button>
+            <button type="button" role="tab" class="segment" data-settle-tab="payouts" aria-selected="false">Payouts <span id="settlePendingCount">0</span></button>
+        </div>
+        <div class="panel" data-settle-pane="verify"><div id="settleVerifyList"></div></div>
+        <div class="panel hidden" data-settle-pane="balances"><div id="settleBalances"></div></div>
+        <div class="panel hidden" data-settle-pane="payouts">
+            <div class="panel-heading"><h3>Payouts</h3><select id="settlePayoutFilter" aria-label="Show payouts"><option value="PENDING">To transfer</option><option value="PAID">Paid</option><option value="CANCELLED">Cancelled</option><option value="">All</option></select></div>
+            <div id="settlePayouts"></div>
+        </div>
+    </section>
+
+    <section class="section admin-section hidden" id="admin" data-route="admin">
+        <div class="section-heading"><div><span class="eyebrow dark" id="adminEyebrow">Control room</span><h2 id="adminHeading">Event management</h2></div></div>
         <div class="stats-row admin-stats" id="adminStats">
             <article><span>Total events</span><strong id="statTotalEvents">0</strong></article>
             <article><span>Total bookings</span><strong id="statTotalBookings">0</strong></article>
@@ -129,34 +226,129 @@
             <article><span>Pending</span><strong id="statPending">0</strong></article>
             <article><span>Cancelled</span><strong id="statCancelled">0</strong></article>
         </div>
-        <div class="panel seats-panel">
+        <div class="panel seats-panel" id="seatsPanel">
             <div class="panel-heading"><h3>Seats sold per event</h3></div>
             <div id="seatsSoldTable"></div>
         </div>
-        <div class="admin-layout">
+        <div class="panel review-panel hidden" id="reviewPanel">
+            <div class="panel-heading"><h3>Awaiting review</h3><span id="reviewCount">0 events</span></div>
+            <div id="reviewList"></div>
+        </div>
+        <div class="admin-layout form-closed" id="adminLayout">
             <form class="panel event-form" id="eventForm">
-                <div class="panel-heading"><h3 id="eventFormTitle">Create an event</h3><button type="button" class="text-button hidden" id="cancelEdit">Cancel edit</button></div>
+                <div class="panel-heading"><h3 id="eventFormTitle">Create an event</h3><button type="button" class="text-button" id="cancelEdit">Cancel</button></div>
                 <label>Event name<input name="name" required maxlength="120" placeholder="Design conference"></label>
                 <label>Venue<input name="venue" required maxlength="160" placeholder="Convention Centre"></label>
                 <label>Date and time<input name="eventDate" type="datetime-local" required></label>
-                <label>City<input name="city" maxlength="120" placeholder="Bengaluru"></label>
+                <label>City<input name="city" maxlength="120" placeholder="Bengaluru" list="cityOptions" autocomplete="off"></label>
+                <datalist id="cityOptions"></datalist>
                 <div class="form-row">
                     <label>Total seats<input name="totalSeats" type="number" required min="1" max="10000" value="100"></label>
                     <label>Ticket price (₹)<input name="ticketPrice" type="number" required min="0" step="0.01" value="0"></label>
                 </div>
                 <label>Category<select name="category" id="eventFormCategory"></select></label>
-                <label>Banner image URL<input name="imageUrl" type="url" maxlength="500" placeholder="https://images.example.com/banner.jpg"></label>
+                <div class="registration-settings">
+                    <label class="inline-check"><input type="checkbox" name="requiresApproval" id="requiresApproval"> Review registrations before confirming</label>
+                    <small class="field-hint" id="requiresApprovalHint">For shortlisting: people apply, you approve or decline, and approved people get their ticket. Free events only.</small>
+                    <label>Registrations close <span class="optional">(optional)</span><input name="registrationDeadline" type="datetime-local"></label>
+                </div>
+                <div class="poster-field">
+                    <label>Poster image<input type="file" id="posterFile" accept="image/jpeg,image/png,image/webp"></label>
+                    <div class="poster-preview hidden" id="posterPreview"><img alt="Poster preview" id="posterPreviewImg"><button type="button" class="text-button" id="posterRemove">Remove</button></div>
+                    <small class="poster-hint" id="posterHint">Shown on the event page and in WhatsApp previews. A wide (landscape) image works best.</small>
+                    <input type="hidden" name="imageUrl">
+                </div>
                 <label>Description<textarea name="description" maxlength="4000" rows="4" placeholder="What should attendees know about this event?"></textarea></label>
+                <div class="questions-builder">
+                    <div class="questions-head"><strong>Registration questions</strong><small>Name, email and phone are always collected. Add anything else you'd ask in a Google Form.</small></div>
+                    <div id="questionList"></div>
+                    <button type="button" class="button button-outline compact" id="addQuestion">+ Add question</button>
+                </div>
                 <button class="button button-primary full" type="submit" id="eventSubmit">Publish event</button>
             </form>
-            <div class="panel admin-events"><div class="panel-heading"><h3>Published events</h3><span id="adminEventCount">0 events</span></div><div id="adminEventList"></div></div>
+            <div class="panel admin-events"><div class="panel-heading"><div><h3 id="adminEventsHeading">All events</h3><span id="adminEventCount">0 events</span></div><button type="button" class="button button-dark compact" id="newEventButton">+ New event</button></div><div id="adminEventList"></div></div>
         </div>
     </section>
 </main>
 
-<footer><a class="brand inverse" href="#home"><span class="brand-mark">E</span>Evently</a><p>Make room for memorable moments.</p><span>© 2026 Evently</span></footer>
+<nav class="tabbar hidden" id="tabbar" aria-label="App sections">
+    <a href="#home" data-tab="home"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Explore</span></a>
+    <a href="#dashboard" data-tab="dashboard"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4Z"/><path d="M14 6v12" stroke-dasharray="2 2"/></svg><span>Tickets</span></a>
+    <a href="#wishlist" data-tab="wishlist"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg><span>Saved</span></a>
+    <a href="#admin" data-tab="admin" id="tabHost" class="hidden"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M12 13v5M9.5 15.5h5"/></svg><span id="tabHostLabel">Host</span></a>
+    <a href="#profile" data-tab="profile"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Profile</span></a>
+</nav>
 
-<div class="modal" id="loginModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close aria-label="Close">×</button><span class="eyebrow dark">Welcome back</span><h2>Log in to Evently</h2><p>Use your email and password to manage bookings.</p><form id="loginForm"><label>Email<input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password<span class="password-control"><input type="password" name="password" required autocomplete="current-password" placeholder="Your password"><button class="password-toggle" type="button" data-password-toggle aria-label="Show password" aria-pressed="false" title="Show password"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label><button class="button button-primary full" type="submit">Log in</button></form><div class="oauth-divider"><span>or</span></div><div class="google-signin" id="googleSignInLogin"></div><small><button class="text-button" data-switch="forgotPasswordModal">Forgot password?</button></small><small>New here? <button class="text-button" data-switch="registerModal">Create an account</button></small></div></div>
+<footer><a class="brand inverse" href="#home"><span class="brand-mark">E</span>Evently</a><p>Registrations, approvals and QR check-in for community events.</p><nav class="footer-links" aria-label="Policies"><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refunds">Refunds</a></nav><span>© 2026 Evently</span></footer>
+
+<div class="modal" id="filtersModal" aria-hidden="true" data-no-autofocus><div class="modal-backdrop" data-close></div><div class="modal-card filters-card">
+    <button class="modal-close" data-close aria-label="Close">×</button>
+    <h2>Filters</h2>
+    <input type="hidden" id="cityFilter">
+    <div class="filters-grid">
+        <label>From date<input id="dateFilter" type="date"></label>
+        <label>Seats<select id="availabilityFilter"><option value="0">Any</option><option value="1">At least 1 free seat</option><option value="5">5 or more free seats</option></select></label>
+        <label>Min price (₹)<input id="minPriceFilter" type="number" min="0" inputmode="numeric" placeholder="0"></label>
+        <label>Max price (₹)<input id="maxPriceFilter" type="number" min="0" inputmode="numeric" placeholder="Any"></label>
+    </div>
+    <div class="filters-actions">
+        <button type="button" class="button button-ghost" id="clearFilters">Clear all</button>
+        <button type="button" class="button button-dark" id="applyFilters">Show events</button>
+    </div>
+</div></div>
+
+<div class="modal city-modal" id="cityModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card">
+    <button class="modal-close" data-close aria-label="Close">×</button>
+    <span class="eyebrow dark">Your city</span>
+    <h2>Where are you?</h2>
+    <button type="button" class="button button-primary full" id="detectCity"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>Detect my city</button>
+    <small class="field-hint">Your location stays on your phone. We only use it to pick the nearest city.</small>
+    <label class="city-search"><input type="search" id="citySearch" placeholder="Search cities" autocomplete="off" aria-label="Search cities"></label>
+    <div class="city-list" id="cityList" role="listbox" aria-label="Cities"></div>
+</div></div>
+
+<div class="modal" id="deleteAccountModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card">
+    <button class="modal-close" data-close aria-label="Close">×</button>
+    <span class="eyebrow dark">Delete account</span>
+    <h2>This can't be undone</h2>
+    <ul class="delete-list">
+        <li>Your name, email, phone and registration answers are erased.</li>
+        <li>Your upcoming free registrations are cancelled and the seats released.</li>
+        <li>Your tickets stop working, and you're signed out everywhere.</li>
+    </ul>
+    <p class="field-hint">Paid tickets or events you're organizing must be sorted out first. See the <a href="/privacy">privacy policy</a>.</p>
+    <form id="deleteAccountForm">
+        <label>Type DELETE to confirm<input name="confirmation" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DELETE"></label>
+        <button class="button button-danger full" type="submit" disabled>Delete my account</button>
+    </form>
+</div></div>
+
+<div class="modal" id="loginModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close aria-label="Close">×</button><span class="eyebrow dark">Welcome back</span><h2>Log in to Evently</h2><p>Use your email and password to manage bookings.</p><form id="loginForm"><label>Email<input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password<span class="password-control"><input type="password" name="password" required autocomplete="current-password" placeholder="Your password"><button class="password-toggle" type="button" data-password-toggle aria-label="Show password" aria-pressed="false" title="Show password"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label><label class="hidden" id="loginTotpField">Authenticator code<input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code"></label><button class="button button-primary full" type="submit">Log in</button></form><div class="oauth-divider"><span>or</span></div><div class="google-signin" id="googleSignInLogin"></div><small><button class="text-button" type="button" data-email-code>Email me a sign-in code instead</button></small><small><button class="text-button" data-switch="forgotPasswordModal">Forgot password?</button></small><small>New here? <button class="text-button" data-switch="registerModal">Create an account</button></small></div></div>
+
+<div class="modal" id="emailCodeModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card">
+    <button class="modal-close" data-close aria-label="Close">×</button>
+    <span class="eyebrow dark" id="emailCodeEyebrow">Quick sign-in</span>
+    <h2 id="emailCodeTitle">Continue with email</h2>
+    <p id="emailCodeIntro">We'll email you a 6-digit code. No password needed.</p>
+    <form id="emailCodeStartForm">
+        <div class="rsvp-only">
+            <label>Full name<input name="name" maxlength="120" autocomplete="name" placeholder="Your name"></label>
+        </div>
+        <label>Email<input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label>
+        <div class="rsvp-only">
+            <label>Phone<input name="phone" inputmode="tel" autocomplete="tel" pattern="[+]?[0-9]{10,15}" placeholder="9876543210"></label>
+            <small class="field-hint">Shared with the organizer only, in case plans change.</small>
+        </div>
+        <button class="button button-primary full" type="submit">Send code</button>
+    </form>
+    <form id="emailCodeVerifyForm" class="hidden">
+        <p>Enter the code we sent to <strong id="emailCodeSentTo"></strong>. Check spam if it isn't there in a minute.</p>
+        <label>6-digit code<input name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="Code from the email"></label>
+        <button class="button button-primary full" type="submit">Continue</button>
+        <small class="email-code-links"><button class="text-button" type="button" id="emailCodeResend" disabled>Resend code</button> · <button class="text-button" type="button" id="emailCodeBack">Use a different email</button></small>
+    </form>
+    <small class="email-code-alt">Have a password? <button class="text-button" type="button" data-switch="loginModal">Log in</button></small>
+</div></div>
 
 <div class="modal" id="forgotPasswordModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close aria-label="Close">×</button><span class="eyebrow dark">Reset password</span><h2>Forgot your password?</h2><p>Enter your account email and we'll send a reset code if it's registered.</p><form id="forgotPasswordForm"><label>Email<input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label><button class="button button-primary full" type="submit">Send reset code</button></form><small>Remembered it? <button class="text-button" data-switch="loginModal">Log in</button></small></div></div>
 
@@ -167,24 +359,27 @@
 <div class="modal" id="otpModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close aria-label="Close">×</button><span class="eyebrow dark">Almost there</span><h2>Verify your email</h2><p>Enter the 6-digit code we sent to <strong id="otpEmailDisplay"></strong>.</p><form id="otpForm"><input type="hidden" name="email"><label>Verification code<input name="otp" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="123456"></label><button class="button button-primary full" type="submit">Verify and continue</button></form><small>Didn't get a code? <button class="text-button" type="button" id="resendOtpBtn">Resend code</button></small></div></div>
 
 <div class="modal details-modal" id="eventDetailsModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close aria-label="Close">×</button>
-    <div class="details-image" id="detailsImage">
-        <div class="details-badges" id="detailsBadges"></div>
-        <button class="wishlist-toggle" id="detailsWishlistButton" type="button" aria-label="Save to wishlist" aria-pressed="false">♡</button>
-    </div>
-    <span class="eyebrow dark" id="detailsCategory"></span>
-    <h2 id="detailsName">Event</h2>
-    <p id="detailsMeta"></p>
-    <p class="details-description" id="detailsDescription"></p>
-    <div class="details-grid">
-        <div><span>Venue</span><strong id="detailsVenue"></strong></div>
-        <div><span>Date &amp; time</span><strong id="detailsDate"></strong></div>
-        <div><span>Seats available</span><strong id="detailsSeats"></strong></div>
-        <div><span>Price</span><strong id="detailsPrice"></strong></div>
-    </div>
-    <div class="details-policy" id="detailsPolicy"></div>
-    <div class="details-actions">
-        <button class="button button-primary full" id="detailsBookButton">Book now</button>
-        <button class="button button-outline full" id="detailsShareButton" type="button">Share event</button>
+    <div class="details-image" id="detailsImage"></div>
+    <div class="details-body">
+        <div class="details-topline">
+            <span class="details-category" id="detailsCategory"></span>
+            <div class="details-badges" id="detailsBadges"></div>
+            <div class="details-icons">
+                <button class="icon-button" id="detailsShareButton" type="button" aria-label="Share event"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
+                <button class="icon-button wishlist-toggle" id="detailsWishlistButton" type="button" aria-label="Save event" aria-pressed="false">♡</button>
+            </div>
+        </div>
+        <h2 id="detailsName">Event</h2>
+        <div class="details-host hidden" id="detailsHostRow"><span class="host-avatar" id="detailsHostInitial">E</span><span>Hosted by <strong id="detailsHost"></strong></span></div>
+        <ul class="details-facts">
+            <li><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span><strong id="detailsDate"></strong><small id="detailsTime"></small></span></li>
+            <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span><strong id="detailsVenue"></strong><small><span id="detailsMeta"></span> · <a id="detailsMapLink" target="_blank" rel="noopener">Open in Maps</a></small></span></li>
+            <li><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/></svg><span><strong id="detailsSeats"></strong><small id="detailsSeatsNote"></small></span></li>
+        </ul>
+        <p class="details-registration" id="detailsRegistration"></p>
+        <h3 class="details-about">About this event</h3>
+        <p class="details-description" id="detailsDescription"></p>
+        <div class="details-policy" id="detailsPolicy"></div>
     </div>
     <div class="reviews-block">
         <div class="reviews-heading"><h3>Reviews</h3><span id="reviewsSummary"></span></div>
@@ -203,13 +398,16 @@
             <button class="button button-primary full" type="submit">Submit review</button>
         </form>
     </div>
+    <div class="details-bar">
+        <div><strong id="detailsPrice"></strong><small id="detailsPriceNote"></small></div>
+        <button class="button button-dark" id="detailsBookButton">Book now</button>
+    </div>
 </div></div>
 
-<div class="modal" id="bookingModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close aria-label="Close">×</button><span class="eyebrow dark">Reserve your place</span><h2 id="bookingEventName">Book event</h2><p id="bookingEventMeta"></p><form id="bookingForm"><input type="hidden" name="eventId"><label>Number of seats<input type="number" name="seatsRequired" min="1" max="10" value="1" required></label><div class="price-preview"><span>Estimated total</span><strong id="bookingTotal">₹0</strong></div><button class="button button-primary full" type="submit">Confirm booking</button></form></div></div>
+<div class="modal" id="bookingModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close aria-label="Close">×</button><span class="eyebrow dark">Reserve your place</span><h2 id="bookingEventName">Book event</h2><p id="bookingEventMeta"></p><form id="bookingForm"><input type="hidden" name="eventId"><label>Number of seats<input type="number" name="seatsRequired" min="1" max="10" value="1" required></label><div id="bookingQuestions" class="booking-questions"></div><div class="price-preview"><span>Estimated total</span><strong id="bookingTotal">₹0</strong></div><button class="button button-primary full" type="submit">Confirm booking</button></form></div></div>
 
 <div class="modal ticket-modal" id="ticketModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card">
     <button class="modal-close" data-close aria-label="Close">×</button>
-    <span class="eyebrow dark">Your ticket</span>
     <h2 id="ticketEventName">Event</h2>
     <div class="ticket-body">
         <div class="ticket-qr" id="ticketQr"></div>
@@ -221,12 +419,66 @@
             <div><span>Seats</span><strong id="ticketSeats"></strong></div>
         </div>
     </div>
-    <p class="ticket-note">Show this QR code at entry. It encodes your booking reference for quick check-in.</p>
+    <p class="ticket-note" id="ticketNote">Show this QR code at the entrance. It works offline once it has loaded.</p>
     <div class="ticket-actions">
         <a class="button button-outline" id="ticketCalGoogle" target="_blank" rel="noopener">Google Calendar</a>
         <a class="button button-outline" id="ticketCalOutlook" target="_blank" rel="noopener">Outlook</a>
         <button class="button button-outline" id="ticketCalIcs" type="button">Download .ics</button>
     </div>
+</div></div>
+
+<div class="modal registrations-modal" id="registrationsModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card">
+    <button class="modal-close" data-close aria-label="Close">×</button>
+    <span class="eyebrow dark">Registrations</span>
+    <h2 id="regEventName">Event</h2>
+    <p class="reg-summary" id="regSummary"></p>
+    <div class="reg-tabs" role="tablist">
+        <button type="button" class="chip active" data-reg-tab="APPLIED">Waiting <span id="regCountApplied">0</span></button>
+        <button type="button" class="chip" data-reg-tab="CONFIRMED">Approved <span id="regCountConfirmed">0</span></button>
+        <button type="button" class="chip" data-reg-tab="DECLINED">Declined <span id="regCountDeclined">0</span></button>
+    </div>
+    <div class="reg-bulk" id="regBulk">
+        <label class="inline-check"><input type="checkbox" id="regSelectAll"> Select all</label>
+        <div class="reg-bulk-actions">
+            <button type="button" class="button button-primary compact" id="regApprove" disabled>Approve</button>
+            <button type="button" class="button button-danger compact" id="regDecline" disabled>Decline</button>
+        </div>
+    </div>
+    <div id="regList" class="reg-list"></div>
+</div></div>
+
+<div class="modal checkin-modal" id="checkInModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card">
+    <button class="modal-close" data-close aria-label="Close">×</button>
+    <span class="eyebrow dark">Door check-in</span>
+    <h2 id="checkInEventName">Event</h2>
+    <p class="volunteer-note" id="checkInVolunteerNote"></p>
+    <p class="checkin-count"><strong id="checkInCount">0 / 0</strong> people checked in
+        <button type="button" class="text-button" id="checkInCsv">Download attendee list (CSV)</button></p>
+    <div class="checkin-camera">
+        <video id="checkInVideo" playsinline muted></video>
+        <canvas id="checkInCanvas" hidden></canvas>
+        <p class="checkin-camera-note" id="checkInCameraNote">Starting camera...</p>
+    </div>
+    <div class="checkin-result hidden" id="checkInResult" role="status" aria-live="assertive"></div>
+    <form id="checkInManualForm" class="checkin-manual">
+        <label>No QR? Enter the booking reference<input name="bookingRef" required maxlength="64" autocomplete="off" autocapitalize="characters" placeholder="BK-1A2B3C4D"></label>
+        <button class="button button-outline" type="submit">Check in</button>
+    </form>
+    <details class="door-volunteers" id="doorVolunteers">
+        <summary>Volunteer scanners</summary>
+        <p class="field-hint">Send a helper a link so they can scan tickets on their own phone. No account needed, and they won't see attendee details.</p>
+        <form id="doorLinkForm" class="checkin-manual">
+            <label>Name this link<input name="label" maxlength="60" required placeholder="Gate 2 - Rahul"></label>
+            <button class="button button-outline" type="submit">Create link</button>
+        </form>
+        <div id="doorLinkCreated" class="door-link-created hidden"></div>
+        <div id="doorLinkList"></div>
+    </details>
+    <details class="checkin-attendees">
+        <summary>Attendee list</summary>
+        <input type="search" id="checkInSearch" placeholder="Search by name or reference">
+        <div id="checkInList"></div>
+    </details>
 </div></div>
 
 <div class="share-popover hidden" id="sharePopover">
@@ -236,9 +488,6 @@
 
 <div class="toast-region" id="toastRegion" aria-live="polite"></div>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script>
-    window.GOOGLE_CLIENT_ID = "1089158448681-tj0arp5i78r57cm7dfc6canoekkpvbkp.apps.googleusercontent.com";
-</script>
 <script src="/js/vendor/qrcode.js"></script>
 <script src="/js/app.js"></script>
 </body>

@@ -88,7 +88,7 @@ class PaymentFlowIntegrationTest extends AbstractIntegrationTest {
                 .eventDate(LocalDateTime.now().plusDays(30))
                 .totalSeats(10)
                 .ticketPrice(new BigDecimal(ticketPrice))
-                .build());
+                .build(), com.eventbooking.service.Actor.admin(1L));
         eventId = event.getId();
         return bookingService.create(BookingDto.CreateRequest.builder()
                 .userId(user.getId()).eventId(eventId).seatsRequired(2).build()).getBookingRef();
@@ -229,14 +229,15 @@ class PaymentFlowIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("a free booking is confirmed without a payment")
+    @DisplayName("a free booking is confirmed on creation, with no hold and no payment")
     void freeBookingConfirmsWithoutPayment() {
         String ref = newBooking("0.00");
 
-        PaymentDto.OrderResponse response = paymentService.createOrder(ref);
-
-        assertThat(response.paymentRequired()).isFalse();
         assertThat(statusOf(ref)).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(bookingRepository.findByBookingRefWithDetails(ref).orElseThrow().getExpiresAt()).isNull();
+        assertThat(paymentRepository.count()).isZero();
+        // Nothing left to pay for.
+        assertThatThrownBy(() -> paymentService.createOrder(ref)).isInstanceOf(IllegalStateException.class);
         assertThat(paymentRepository.count()).isZero();
     }
 

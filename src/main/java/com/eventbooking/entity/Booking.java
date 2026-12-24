@@ -49,6 +49,19 @@ public class Booking {
 
     private LocalDateTime expiresAt;
 
+    /** Set once, when the ticket is scanned at the door. */
+    private LocalDateTime checkedInAt;
+
+    /** User id of the organizer or admin who checked this booking in. */
+    private Long checkedInBy;
+
+    /** When the "your event is coming up" email went out; null until then. */
+    private LocalDateTime reminderSentAt;
+
+    /** Answers to the event's registration questions as JSON (see RegistrationForms). */
+    @Column(columnDefinition = "TEXT")
+    private String answers;
+
     @PrePersist
     private void onCreate(){
         bookedAt  = LocalDateTime.now();

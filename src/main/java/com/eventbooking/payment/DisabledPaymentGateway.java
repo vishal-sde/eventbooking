@@ -21,4 +21,5 @@ public class DisabledPaymentGateway implements PaymentGateway {
     @Override public ProviderOrder createOrder(String receipt, BigDecimal amount, String currency) { throw off(); }
     @Override public VerifiedPayment verifyPayment(String orderId, String paymentId, String signature) { throw off(); }
     @Override public String refund(String paymentId, BigDecimal amount, String currency) { throw off(); }
-}
+    @Override public java.util.List<ProviderPayment> paymentsForOrder(String orderId) { throw off(); }
+}

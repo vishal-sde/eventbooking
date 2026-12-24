@@ -29,5 +29,11 @@ public abstract class AbstractIntegrationTest {
         r.add("app.jwt.secret", () -> "test-secret-test-secret-test-secret-32chars");
         r.add("app.admin.email", () -> "admin@test.invalid");
         r.add("app.admin.password", () -> "test-admin-password");
+        // Tests call reconciliation directly; the scheduled run would race with their assertions.
+        r.add("app.payments.reconcile.initial-delay-ms", () -> "86400000");
+        // The app defaults to "disabled"; integration tests pay through the in-process fake provider.
+        r.add("app.payments.provider", () -> "fake");
+        // A fixed test-only key (base64 of 32 bytes) for encrypting payout details.
+        r.add("app.security.data-encryption-key", () -> "dGVzdC1vbmx5LWtleS1mb3ItcGF5b3V0LWRldGFpbHM=");
     }
 }

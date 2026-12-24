@@ -44,6 +44,10 @@ public class UserDto {
         @NotBlank(message = "Phone number is required")
         @Pattern(regexp = "^[+]?[0-9]{10,15}$",message = "Invalid phone number")
         private String phone;
+
+        /** Optional, organizers only: the name on their events, e.g. "GDG Pune". */
+        @jakarta.validation.constraints.Size(max = 80, message = "Host name can be at most 80 characters")
+        private String hostName;
     }
 
     @Getter
@@ -72,6 +76,7 @@ public class UserDto {
         private String email;
         private String phone;
         private com.eventbooking.entity.Role role;
+        private String hostName;
         private boolean emailVerified;
 
         /** Internal: embedded in issued tokens, never serialized to clients. */
@@ -85,6 +90,7 @@ public class UserDto {
                     .email(user.getEmail())
                     .phone(user.getPhone())
                     .role(user.getRole())
+                    .hostName(user.getHostName())
                     .emailVerified(user.isEmailVerified())
                     .tokenVersion(user.getTokenVersion())
                     .build();
@@ -150,4 +156,5 @@ public class UserDto {
         @Size(min = 8, max = 72, message = "Password must be 8-72 characters")
         private String newPassword;
     }
+    public record DeleteAccountRequest(String confirmation) {}
 }

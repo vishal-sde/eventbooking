@@ -65,4 +65,13 @@ class RateLimitFilterTest {
     void negativeHops() {
         assertThatThrownBy(() -> filter(-1)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("every path with a rule is actually routed through the filter")
+    void allRuledPathsAreRegistered() {
+        var registration = new RateLimitConfig().rateLimitFilterRegistration(null, null);
+        assertThat(registration.getUrlPatterns()).contains(
+                "/api/auth/login", "/api/auth/google", "/api/auth/email-code", "/api/auth/email-code/verify",
+                "/api/auth/forgot-password", "/api/auth/reset-password", "/api/users");
+    }
 }

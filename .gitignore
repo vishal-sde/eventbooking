@@ -42,3 +42,7 @@ app-debug.jar
 debug-output.txt
 *.jar
 !.mvn/**/*.jar
+
+### JVM crash reports ###
+hs_err_pid*.log
+replay_pid*.log

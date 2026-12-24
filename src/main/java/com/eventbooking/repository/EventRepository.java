@@ -23,7 +23,8 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     @Query("""
             SELECT e FROM Event e
-            WHERE (:search IS NULL
+            WHERE e.approvalStatus = com.eventbooking.entity.ApprovalStatus.APPROVED
+              AND (:search IS NULL
                    OR LOWER(e.name) LIKE LOWER(CONCAT('%', :search, '%'))
                    OR LOWER(e.venue) LIKE LOWER(CONCAT('%', :search, '%'))
                    OR LOWER(e.city) LIKE LOWER(CONCAT('%', :search, '%')))
@@ -51,6 +52,27 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Query("SELECT e FROM Event e WHERE e.id = :id")
     Optional<Event> findByIdForUpdate(@Param("id") Long id);
 
+    // Cities with something coming up, busiest first, for the city picker.
+    @Query("""
+    select e.city, count(e) from Event e
+     where e.approvalStatus = com.eventbooking.entity.ApprovalStatus.APPROVED
+       and e.eventDate > :now
+       and e.status in (com.eventbooking.entity.Status.UPCOMING, com.eventbooking.entity.Status.SOLD_OUT)
+       and e.city is not null and e.city <> ''
+     group by e.city
+     order by count(e) desc, e.city asc
+    """)
+    java.util.List<Object[]> upcomingCities(@Param("now") LocalDateTime now);
+
+    // Events this organizer still has to run: blocks deleting their account.
+    @Query("""
+    select count(e) from Event e
+     where e.organizerId = :organizerId
+       and e.eventDate > :now
+       and e.status in (com.eventbooking.entity.Status.UPCOMING, com.eventbooking.entity.Status.SOLD_OUT)
+    """)
+    long countUpcomingForOrganizer(@Param("organizerId") Long organizerId, @Param("now") LocalDateTime now);
+
     @Query("""
             SELECT e FROM Event e
             WHERE e.status IN (com.eventbooking.entity.Status.UPCOMING, com.eventbooking.entity.Status.SOLD_OUT)
@@ -66,6 +88,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                        e.updatedAt = :now
                  where e.id = :id
                    and e.status = com.eventbooking.entity.Status.UPCOMING
+                   and e.approvalStatus = com.eventbooking.entity.ApprovalStatus.APPROVED
                    and e.availableSeats >= :n
             """)
     int reserveSeats(@Param("id") Long id,@Param("n") int n,@Param("now") LocalDateTime now);
@@ -94,4 +117,25 @@ public interface EventRepository extends JpaRepository<Event, Long> {
        and e.status = com.eventbooking.entity.Status.UPCOMING
     """)
     int markSoldOutIfEmpty(@Param("id") Long id, @Param("now") LocalDateTime now);
+
+    /** Events for the organizer / moderation screens; either filter may be null. */
+    @Query("""
+            SELECT e FROM Event e
+            WHERE (:organizerId IS NULL OR e.organizerId = :organizerId)
+              AND (:approval IS NULL OR e.approvalStatus = :approval)
+            """)
+    Page<Event> findManaged(@Param("organizerId") Long organizerId,
+                            @Param("approval") com.eventbooking.entity.ApprovalStatus approval,
+                            Pageable pageable);
+
+    /** Approved events that are still ahead, for the sitemap. */
+    @Query("""
+            SELECT e FROM Event e
+            WHERE e.approvalStatus = com.eventbooking.entity.ApprovalStatus.APPROVED
+              AND e.status IN (com.eventbooking.entity.Status.UPCOMING, com.eventbooking.entity.Status.SOLD_OUT)
+              AND e.eventDate > :now
+            """)
+    java.util.List<Event> findPublicUpcoming(@Param("now") LocalDateTime now, Pageable pageable);
+
+    long countByOrganizerIdAndApprovalStatus(Long organizerId, com.eventbooking.entity.ApprovalStatus approval);
 }

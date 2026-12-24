@@ -27,6 +27,12 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.NOT_FOUND, ex.getMessage(), request, Map.of());
     }
 
+    /** The password was right; the client should ask for the authenticator code and retry. */
+    @ExceptionHandler(SecondFactorRequiredException.class)
+    ResponseEntity<ApiError> secondFactor(SecondFactorRequiredException ex, HttpServletRequest request) {
+        return response(HttpStatus.UNAUTHORIZED, ex.getMessage(), request, Map.of("totp", "required"));
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<ApiError> authentication(AuthenticationException ex, HttpServletRequest request) {
         return response(HttpStatus.UNAUTHORIZED, "Invalid email or password", request, Map.of());
@@ -51,6 +57,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(SeatsUnavailableException.class)
     ResponseEntity<ApiError> seatsUnavailable(SeatsUnavailableException ex, HttpServletRequest request) {
         return response(HttpStatus.CONFLICT, ex.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleTooLarge(Exception ex, HttpServletRequest request) {
+        return response(HttpStatus.CONTENT_TOO_LARGE, "Images must be 2 MB or smaller", request, Map.of());
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiError> handleBadArgument(IllegalArgumentException ex, HttpServletRequest request) {
+        return response(HttpStatus.BAD_REQUEST, ex.getMessage(), request, Map.of());
     }
 
     @ExceptionHandler(IllegalStateException.class)
@@ -143,4 +159,4 @@ public class GlobalExceptionHandler {
     public record ApiError(LocalDateTime timestamp, int status, String error, String message,
                            String path, Map<String, String> validationErrors) {
     }
-}
+}

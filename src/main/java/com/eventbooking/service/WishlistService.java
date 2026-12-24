@@ -22,11 +22,13 @@ public class WishlistService {
     private final WishlistRepository wishlistRepository;
     private final UserRepository userRepository;
     private final EventRepository eventRepository;
+    private final HostNames hostNames;
 
     @Transactional
     public WishlistDto.Response add(String email, Long eventId) {
         User user = findUser(email);
         Event event = eventRepository.findById(eventId)
+                .filter(e -> e.getApprovalStatus() == com.eventbooking.entity.ApprovalStatus.APPROVED)
                 .orElseThrow(() -> new ResourceNotFoundException("Event not found: " + eventId));
         if (wishlistRepository.existsByUserIdAndEventId(user.getId(), eventId)) {
             throw new DuplicateResourceException("Event already saved to your wishlist");
@@ -44,9 +46,11 @@ public class WishlistService {
     @Transactional(readOnly = true)
     public List<WishlistDto.Response> list(String email) {
         User user = findUser(email);
-        return wishlistRepository.findByUserIdWithEvent(user.getId()).stream()
+        List<WishlistDto.Response> saved = wishlistRepository.findByUserIdWithEvent(user.getId()).stream()
                 .map(WishlistDto.Response::from)
                 .toList();
+        hostNames.fill(saved.stream().map(WishlistDto.Response::getEvent).toList());
+        return saved;
     }
 
     private User findUser(String email) {

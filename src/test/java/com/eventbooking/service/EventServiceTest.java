@@ -37,6 +37,18 @@ class EventServiceTest {
     @Mock
     private BookingRepository bookingRepository;
 
+    @Mock
+    private HostNames hostNames;
+
+    @Mock
+    private PayoutProfileService payoutProfiles;
+
+    @Mock
+    private EventRefundService eventRefunds;
+
+    @Mock
+    private EmailService emailService;
+
     @InjectMocks
     private EventService eventService;
 
@@ -89,7 +101,7 @@ class EventServiceTest {
             // Tell mock: when save() is called with any Event, return upcomingEvent
             when(eventRepository.save(any(Event.class))).thenReturn(upcomingEvent);
 
-            EventDto.Response response = eventService.create(request);
+            EventDto.Response response = eventService.create(request, Actor.admin(1L));
 
             // Verify the response
             assertThat(response).isNotNull();
@@ -117,7 +129,7 @@ class EventServiceTest {
                 return saved;
             });
 
-            EventDto.Response response = eventService.create(request);
+            EventDto.Response response = eventService.create(request, Actor.admin(1L));
 
             // availableSeats must equal totalSeats at creation
             assertThat(response.getAvailableSeats())
@@ -141,7 +153,7 @@ class EventServiceTest {
                 return saved;
             });
 
-            EventDto.Response response = eventService.create(request);
+            EventDto.Response response = eventService.create(request, Actor.admin(1L));
 
             assertThat(response.getName()).isEqualTo("Concert With Spaces");
             assertThat(response.getVenue()).isEqualTo("Arena");
@@ -159,7 +171,7 @@ class EventServiceTest {
         void returnsEventWhenFound() {
             when(eventRepository.findById(1L)).thenReturn(Optional.of(upcomingEvent));
 
-            EventDto.Response response = eventService.get(1L);
+            EventDto.Response response = eventService.get(1L, null);
 
             assertThat(response.getId()).isEqualTo(1L);
             assertThat(response.getName()).isEqualTo("Test Concert");
@@ -170,7 +182,7 @@ class EventServiceTest {
         void throwsWhenNotFound() {
             when(eventRepository.findById(99L)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> eventService.get(99L))
+            assertThatThrownBy(() -> eventService.get(99L, null))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessageContaining("99");
         }
@@ -255,7 +267,7 @@ class EventServiceTest {
                     .thenReturn(Optional.of(upcomingEvent));
             when(eventRepository.save(any(Event.class))).thenReturn(upcomingEvent);
 
-            EventDto.Response response = eventService.cancel(1L);
+            EventDto.Response response = eventService.cancel(1L, Actor.admin(1L));
 
             assertThat(response).isNotNull();
             verify(eventRepository).save(argThat(e -> e.getStatus() == Status.CANCELLED));
@@ -279,7 +291,7 @@ class EventServiceTest {
             when(eventRepository.findByIdForUpdate(3L))
                     .thenReturn(Optional.of(completedEvent));
 
-            assertThatThrownBy(() -> eventService.cancel(3L))
+            assertThatThrownBy(() -> eventService.cancel(3L, Actor.admin(1L)))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("completed");
         }
@@ -290,7 +302,7 @@ class EventServiceTest {
             when(eventRepository.findByIdForUpdate(99L))
                     .thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> eventService.cancel(99L))
+            assertThatThrownBy(() -> eventService.cancel(99L, Actor.admin(1L)))
                     .isInstanceOf(ResourceNotFoundException.class);
         }
     }
@@ -314,7 +326,7 @@ class EventServiceTest {
             when(eventRepository.findById(1L)).thenReturn(Optional.of(upcomingEvent));
             when(eventRepository.save(any(Event.class))).thenAnswer(i -> i.getArgument(0));
 
-            EventDto.Response response = eventService.update(1L, request);
+            EventDto.Response response = eventService.update(1L, request, Actor.admin(1L));
 
             assertThat(response.getName()).isEqualTo("Updated Name");
             assertThat(response.getVenue()).isEqualTo("Updated Venue");
@@ -332,7 +344,7 @@ class EventServiceTest {
 
             when(eventRepository.findById(2L)).thenReturn(Optional.of(cancelledEvent));
 
-            assertThatThrownBy(() -> eventService.update(2L, request))
+            assertThatThrownBy(() -> eventService.update(2L, request, Actor.admin(1L)))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("upcoming");
         }

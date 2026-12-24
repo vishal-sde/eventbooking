@@ -62,4 +62,16 @@ class BookingStatusTest {
     void seatHolding() {
         assertThat(SEAT_HOLDING).containsExactlyInAnyOrder(PENDING, PAYMENT_PENDING, CONFIRMED);
     }
+
+    @Test
+    @DisplayName("an application can be approved, declined or withdrawn; declined is final")
+    void applicationPath() {
+        assertThat(APPLIED.canTransitionTo(CONFIRMED)).isTrue();
+        assertThat(APPLIED.canTransitionTo(DECLINED)).isTrue();
+        assertThat(APPLIED.canTransitionTo(CANCELLED)).isTrue();
+        assertThat(APPLIED.canTransitionTo(PENDING)).isFalse();
+        assertThat(DECLINED.isTerminal()).isTrue();
+        assertThat(ACTIVE).contains(APPLIED).doesNotContain(DECLINED, CANCELLED);
+    }
 }
+

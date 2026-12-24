@@ -28,6 +28,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final int signupCapacity;
     private final int signupWindowSeconds;
     private final int trustedProxyHops;
+    private final int emailCodeCapacity;
+    private final int emailCodeWindowSeconds;
+    private final int codeVerifyCapacity;
+    private final int codeVerifyWindowSeconds;
 
 
     /**
@@ -39,6 +43,25 @@ public class RateLimitFilter extends OncePerRequestFilter {
                            int loginCapacity, int loginWindowSeconds,
                            int signupCapacity, int signupWindowSeconds,
                            int trustedProxyHops) {
+        this(redissonClient, objectMapper, loginCapacity, loginWindowSeconds, signupCapacity, signupWindowSeconds,
+                trustedProxyHops, 60, 3600, 30, 60);
+    }
+
+    /**
+     * Email-code sign-in gets its own, looser per-IP limits: at a college or office event everyone
+     * shares one WiFi address, and the real guard against guessing is the per-email cap in
+     * EmailLoginService. The per-IP limit only stops one machine spraying codes at many inboxes.
+     */
+    public RateLimitFilter(RedissonClient redissonClient, ObjectMapper objectMapper,
+                           int loginCapacity, int loginWindowSeconds,
+                           int signupCapacity, int signupWindowSeconds,
+                           int trustedProxyHops,
+                           int emailCodeCapacity, int emailCodeWindowSeconds,
+                           int codeVerifyCapacity, int codeVerifyWindowSeconds) {
+        this.emailCodeCapacity = emailCodeCapacity;
+        this.emailCodeWindowSeconds = emailCodeWindowSeconds;
+        this.codeVerifyCapacity = codeVerifyCapacity;
+        this.codeVerifyWindowSeconds = codeVerifyWindowSeconds;
         this.redissonClient = redissonClient;
         this.objectMapper = objectMapper;
         this.loginCapacity = loginCapacity;
@@ -86,11 +109,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private RateLimitRule ruleFor(HttpServletRequest request) {
         String method = request.getMethod();
         String path = request.getRequestURI();
-        if ("POST".equalsIgnoreCase(method) && path.equals("/api/auth/login")) {
+        if ("POST".equalsIgnoreCase(method) && (path.equals("/api/auth/login") || path.equals("/api/auth/google"))) {
             return new RateLimitRule("login", loginCapacity, loginWindowSeconds);
         }
         if ("POST".equalsIgnoreCase(method) && path.equals("/api/users")) {
             return new RateLimitRule("signup", signupCapacity, signupWindowSeconds);
+        }
+        if ("POST".equalsIgnoreCase(method) && path.equals("/api/auth/email-code")) {
+            return new RateLimitRule("email-code", emailCodeCapacity, emailCodeWindowSeconds);
+        }
+        if ("POST".equalsIgnoreCase(method) && path.equals("/api/auth/email-code/verify")) {
+            return new RateLimitRule("email-code-verify", codeVerifyCapacity, codeVerifyWindowSeconds);
         }
         if ("POST".equalsIgnoreCase(method) && path.equals("/api/auth/verify-otp")) {
             return new RateLimitRule("verify-otp", loginCapacity, loginWindowSeconds);

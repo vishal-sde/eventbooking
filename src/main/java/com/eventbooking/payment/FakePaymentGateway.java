@@ -35,6 +35,7 @@ public class FakePaymentGateway implements PaymentGateway {
     private final Map<String, FakeOrder> orders = new ConcurrentHashMap<>();
     private final Map<String, BigDecimal> paidAmountOverrides = new ConcurrentHashMap<>();
     private volatile boolean failNextRefund;
+    private final Map<String, java.util.List<ProviderPayment>> providerPayments = new ConcurrentHashMap<>();
 
     public FakePaymentGateway(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
@@ -61,7 +62,7 @@ public class FakePaymentGateway implements PaymentGateway {
             throw new PaymentVerificationException("Unknown payment order");
         }
         BigDecimal paid = paidAmountOverrides.getOrDefault(orderId, order.amount());
-        return new VerifiedPayment(paymentId, orderId, paid, order.currency());
+        return new VerifiedPayment(paymentId, orderId, paid, order.currency(), fakeFee(paid));
     }
 
     @Override
@@ -90,10 +91,25 @@ public class FakePaymentGateway implements PaymentGateway {
             default -> WebhookEvent.Type.IGNORED;
         };
         return new WebhookEvent(body.eventId(), type, body.orderId(), body.paymentId(),
-                body.amount(), body.currency());
+                body.amount(), body.currency(), body.amount() == null ? null : fakeFee(body.amount()));
+    }
+
+    @Override
+    public java.util.List<ProviderPayment> paymentsForOrder(String orderId) {
+        return java.util.List.copyOf(providerPayments.getOrDefault(orderId, java.util.List.of()));
     }
 
     // ── helpers for tests and the dev endpoints ──────────────────────────────
+
+    /** The provider captured money for this order but neither the browser nor a webhook told us. */
+    public String simulateSilentCapture(String orderId) {
+        FakeOrder order = orders.get(orderId);
+        if (order == null) throw new IllegalArgumentException("Unknown order " + orderId);
+        String paymentId = "pay_fake_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
+        providerPayments.computeIfAbsent(orderId, id -> new java.util.concurrent.CopyOnWriteArrayList<>())
+                .add(0, new ProviderPayment(paymentId, orderId, order.amount(), order.currency(), true, fakeFee(order.amount())));
+        return paymentId;
+    }
 
     public static String sign(String orderId, String paymentId) {
         return hmacHex(PAYMENT_SECRET, (orderId + "|" + paymentId).getBytes(StandardCharsets.UTF_8));
@@ -110,6 +126,11 @@ public class FakePaymentGateway implements PaymentGateway {
 
     public void failNextRefund() { this.failNextRefund = true; }
 
+    /** Like Razorpay's standard pricing: 2% plus 18% GST on that fee = 2.36%, in paise. */
+    public static BigDecimal fakeFee(BigDecimal amount) {
+        return amount.multiply(new BigDecimal("0.0236")).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
     private static boolean matches(String expected, String actual) {
         byte[] a = expected.getBytes(StandardCharsets.UTF_8);
         byte[] b = actual == null ? new byte[0] : actual.getBytes(StandardCharsets.UTF_8);
@@ -125,4 +146,4 @@ public class FakePaymentGateway implements PaymentGateway {
             throw new IllegalStateException(e);
         }
     }
-}
+}

@@ -63,7 +63,7 @@ class BookingConcurrencyTest extends AbstractIntegrationTest {
                         .totalSeats(AVAILABLE_SEATS)
                         .ticketPrice(new BigDecimal("500.0"))
                         .build()
-        );
+                , com.eventbooking.service.Actor.admin(1L));
         eventId = event.getId();
 
 
@@ -144,7 +144,7 @@ class BookingConcurrencyTest extends AbstractIntegrationTest {
         System.out.println("Failure types: " + failureTypes);
         assertThat(failureTypes.keySet())
                 .as("Only 'no seats' or 'lock busy' are acceptable failures")
-                        .isSubsetOf("SeatsUnavailableException","LockAcquisitionException");
+                .isSubsetOf("SeatsUnavailableException","LockAcquisitionException");
 
         assertThat(successCount.get())
                 .as("Exactly %d bookings should succeed", AVAILABLE_SEATS)

@@ -15,12 +15,18 @@
     <description>Evently — event booking platform with JWT auth, role-based access, Flyway-managed MySQL schema, and Redis-backed distributed locking to prevent seat overselling under concurrent load.</description>
     <properties>
         <java.version>21</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     </properties>
     <dependencies>
         <!-- Core -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -180,4 +186,4 @@
         </plugins>
     </build>
 
-</project>
+</project>

@@ -132,6 +132,133 @@ class BookingServiceTest {
         }
 
         @Test
+        @DisplayName("approval event: registration is APPLIED, holds no seat, and says so by email")
+        void approvalEventCreatesApplication() {
+            testEvent.setTicketPrice(BigDecimal.ZERO);
+            testEvent.setRequiresApproval(true);
+            BookingDto.CreateRequest request = BookingDto.CreateRequest.builder()
+                    .userId(1L).eventId(1L).seatsRequired(2).build();
+            when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+            when(eventRepository.findById(1L)).thenReturn(Optional.of(testEvent));
+            ArgumentCaptor<Booking> saved = ArgumentCaptor.forClass(Booking.class);
+            when(bookingRepository.save(saved.capture())).thenAnswer(inv -> {
+                Booking b = inv.getArgument(0);
+                b.setBookingRef("BK-APPLY01");
+                return b;
+            });
+            when(bookingRepository.findByBookingRefWithDetails("BK-APPLY01")).thenAnswer(inv -> Optional.of(saved.getValue()));
+
+            BookingDto.Response response = bookingService.create(request);
+
+            assertThat(response.getStatus()).isEqualTo(BookingStatus.APPLIED);
+            assertThat(saved.getValue().getExpiresAt()).isNull();
+            verify(eventRepository, never()).reserveSeats(anyLong(), anyInt(), any());
+            verify(emailService).sendApplicationReceived(saved.getValue());
+            verify(emailService, never()).sendBookingConfirmation(any());
+        }
+
+        @Test
+        @DisplayName("no registrations after the deadline")
+        void deadlinePassed() {
+            testEvent.setRegistrationDeadline(LocalDateTime.now().minusMinutes(1));
+            BookingDto.CreateRequest request = BookingDto.CreateRequest.builder()
+                    .userId(1L).eventId(1L).seatsRequired(1).build();
+            when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+            when(eventRepository.findById(1L)).thenReturn(Optional.of(testEvent));
+
+            assertThatThrownBy(() -> bookingService.create(request))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("closed");
+            verify(eventRepository, never()).reserveSeats(anyLong(), anyInt(), any());
+            verify(bookingRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("stores cleaned answers to the event's registration questions")
+        void storesAnswers() {
+            testEvent.setRegistrationQuestions(RegistrationForms.serialize(java.util.List.of(
+                    new com.eventbooking.dto.RegistrationQuestion("college", "College",
+                            com.eventbooking.dto.RegistrationQuestion.Type.SHORT_TEXT, java.util.List.of(), true))));
+            BookingDto.CreateRequest request = BookingDto.CreateRequest.builder()
+                    .userId(1L).eventId(1L).seatsRequired(1)
+                    .answers(java.util.Map.of("college", "  COEP  ")).build();
+            when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+            when(eventRepository.findById(1L)).thenReturn(Optional.of(testEvent));
+            when(eventRepository.reserveSeats(eq(1L), eq(1), any(LocalDateTime.class))).thenReturn(1);
+            ArgumentCaptor<Booking> saved = ArgumentCaptor.forClass(Booking.class);
+            when(bookingRepository.save(saved.capture())).thenAnswer(inv -> inv.getArgument(0));
+
+            bookingService.create(request);
+
+            assertThat(RegistrationForms.parseAnswers(saved.getValue().getAnswers())).containsEntry("college", "COEP");
+        }
+
+        @Test
+        @DisplayName("a missing required answer is refused before any seat is reserved")
+        void missingAnswerReservesNothing() {
+            testEvent.setRegistrationQuestions(RegistrationForms.serialize(java.util.List.of(
+                    new com.eventbooking.dto.RegistrationQuestion("college", "College",
+                            com.eventbooking.dto.RegistrationQuestion.Type.SHORT_TEXT, java.util.List.of(), true))));
+            BookingDto.CreateRequest request = BookingDto.CreateRequest.builder()
+                    .userId(1L).eventId(1L).seatsRequired(1).build();
+            when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+            when(eventRepository.findById(1L)).thenReturn(Optional.of(testEvent));
+
+            assertThatThrownBy(() -> bookingService.create(request))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Please answer \"College\"");
+            verify(eventRepository, never()).reserveSeats(anyLong(), anyInt(), any());
+        }
+
+        @Test
+        @DisplayName("free event: booking is CONFIRMED at once, never expires, and emails a confirmation")
+        void freeEventConfirmsImmediately() {
+            testEvent.setTicketPrice(BigDecimal.ZERO);
+            BookingDto.CreateRequest request = BookingDto.CreateRequest.builder()
+                    .userId(1L).eventId(1L).seatsRequired(2).build();
+
+            when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+            when(eventRepository.findById(1L)).thenReturn(Optional.of(testEvent));
+            when(eventRepository.reserveSeats(eq(1L), eq(2), any(LocalDateTime.class))).thenReturn(1);
+            ArgumentCaptor<Booking> saved = ArgumentCaptor.forClass(Booking.class);
+            when(bookingRepository.save(saved.capture())).thenAnswer(inv -> {
+                Booking b = inv.getArgument(0);
+                b.setId(9L);
+                b.setBookingRef("BK-FREE");
+                return b;
+            });
+            when(bookingRepository.findByBookingRefWithDetails("BK-FREE"))
+                    .thenAnswer(inv -> Optional.of(saved.getValue()));
+
+            BookingDto.Response response = bookingService.create(request);
+
+            assertThat(response.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+            assertThat(saved.getValue().getExpiresAt()).isNull();
+            assertThat(saved.getValue().getTotalAmount()).isEqualByComparingTo("0");
+            verify(emailService).sendBookingConfirmation(saved.getValue());
+        }
+
+        @Test
+        @DisplayName("paid event: booking is PENDING with a hold and no confirmation email yet")
+        void paidEventHoldsAndDoesNotEmail() {
+            BookingDto.CreateRequest request = BookingDto.CreateRequest.builder()
+                    .userId(1L).eventId(1L).seatsRequired(2).build();
+
+            when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+            when(eventRepository.findById(1L)).thenReturn(Optional.of(testEvent));
+            when(eventRepository.reserveSeats(eq(1L), eq(2), any(LocalDateTime.class))).thenReturn(1);
+            ArgumentCaptor<Booking> saved = ArgumentCaptor.forClass(Booking.class);
+            when(bookingRepository.save(saved.capture())).thenAnswer(inv -> inv.getArgument(0));
+
+            BookingDto.Response response = bookingService.create(request);
+
+            assertThat(response.getStatus()).isEqualTo(BookingStatus.PENDING);
+            assertThat(saved.getValue().getExpiresAt()).isAfter(LocalDateTime.now());
+            assertThat(saved.getValue().getTotalAmount()).isEqualByComparingTo("1000.00");
+            verify(emailService, never()).sendBookingConfirmation(any());
+        }
+
+        @Test
         @DisplayName("throws SeatsUnavailableException when seats cannot be reserved")
         void throwsWhenNotEnoughSeats() {
             BookingDto.CreateRequest request = BookingDto.CreateRequest.builder()
@@ -301,4 +428,4 @@ class BookingServiceTest {
                     .hasMessageContaining("already confirmed");
         }
     }
-}
+}

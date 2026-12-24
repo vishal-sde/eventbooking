@@ -27,8 +27,15 @@ public interface BookingRepository extends JpaRepository<Booking,Long> {
    List<Booking> findExpiredPendingBookings(@Param("now")LocalDateTime now);
    @Query("SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.event WHERE b.bookingRef = :ref")
    Optional<Booking> findByBookingRefWithDetails(@Param("ref") String ref);
+   @Query("SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.event WHERE b.id IN :ids")
+   List<Booking> findAllByIdWithDetails(@Param("ids") java.util.Collection<Long> ids);
     @Query("SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.event WHERE b.user.id = :userId ORDER BY b.bookedAt DESC")
     List<Booking> findByUserIdWithDetails(@Param("userId") Long userId);
+
+    // Registration answers are personal data; they go when the account is deleted.
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Booking b set b.answers = null where b.user.id = :userId")
+    int clearAnswersForUser(@Param("userId") Long userId);
     @Query("SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.event ORDER BY b.bookedAt DESC")
     List<Booking> findAllWithDetails();
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -40,6 +47,7 @@ public interface BookingRepository extends JpaRepository<Booking,Long> {
        and b.status in (com.eventbooking.entity.BookingStatus.PENDING,
                         com.eventbooking.entity.BookingStatus.PAYMENT_PENDING,
                         com.eventbooking.entity.BookingStatus.CONFIRMED)
+       and b.checkedInAt is null
     """)
     int claimForCancel(@Param("id") Long id, @Param("now") LocalDateTime now);
 
@@ -79,7 +87,8 @@ public interface BookingRepository extends JpaRepository<Booking,Long> {
      where b.event.id = :eventId
        and b.status in (com.eventbooking.entity.BookingStatus.PENDING,
                         com.eventbooking.entity.BookingStatus.PAYMENT_PENDING,
-                        com.eventbooking.entity.BookingStatus.CONFIRMED)
+                        com.eventbooking.entity.BookingStatus.CONFIRMED,
+                        com.eventbooking.entity.BookingStatus.APPLIED)
     """)
     int cancelActiveForEvent(@Param("eventId") Long eventId, @Param("now") LocalDateTime now);
 
@@ -109,4 +118,77 @@ public interface BookingRepository extends JpaRepository<Booking,Long> {
                         com.eventbooking.entity.BookingStatus.PAYMENT_PENDING)
     """)
     int confirmPaid(@Param("id") Long id);
+
+    /** Admits a booking exactly once. Returns 0 if it is not CONFIRMED or was already checked in. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+    update Booking b
+       set b.checkedInAt = :now,
+           b.checkedInBy = :by
+     where b.id = :id
+       and b.status = com.eventbooking.entity.BookingStatus.CONFIRMED
+       and b.checkedInAt is null
+    """)
+    int markCheckedIn(@Param("id") Long id, @Param("now") LocalDateTime now, @Param("by") Long by);
+
+    /**
+     * Locking read. Under MySQL's REPEATABLE READ a plain re-read inside the same transaction can
+     * return the stale snapshot; FOR UPDATE always reads the latest committed row.
+     */
+    @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM Booking b WHERE b.id = :id")
+    Optional<Booking> findByIdLocked(@Param("id") Long id);
+
+    @Query("""
+    SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.event
+     WHERE b.event.id = :eventId
+       AND b.status = com.eventbooking.entity.BookingStatus.CONFIRMED
+     ORDER BY b.user.name ASC
+    """)
+    List<Booking> findConfirmedForEvent(@Param("eventId") Long eventId);
+
+    /** Confirmed bookings for approved events starting inside the window that have not been reminded yet. */
+    @Query("""
+    SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.event e
+     WHERE b.status = com.eventbooking.entity.BookingStatus.CONFIRMED
+       AND b.reminderSentAt IS NULL
+       AND e.approvalStatus = com.eventbooking.entity.ApprovalStatus.APPROVED
+       AND e.status IN (com.eventbooking.entity.Status.UPCOMING, com.eventbooking.entity.Status.SOLD_OUT)
+       AND e.eventDate > :from AND e.eventDate <= :to
+     ORDER BY e.eventDate ASC
+    """)
+    List<Booking> findDueForReminder(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
+                                     org.springframework.data.domain.Pageable page);
+
+    /** Claims a booking for its reminder exactly once, even with several app instances running. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+    update Booking b set b.reminderSentAt = :now
+     where b.id = :id and b.reminderSentAt is null
+    """)
+    int markReminderSent(@Param("id") Long id, @Param("now") LocalDateTime now);
+
+    /**
+     * Moves an APPLIED registration to CONFIRMED, DECLINED or CANCELLED (withdrawn) exactly once.
+     * Returns 0 if it was already decided or withdrawn.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+    update Booking b
+       set b.status = :to,
+           b.cancelledAt = :cancelledAt
+     where b.id = :id
+       and b.status = com.eventbooking.entity.BookingStatus.APPLIED
+    """)
+    int decideApplication(@Param("id") Long id, @Param("to") BookingStatus to,
+                          @Param("cancelledAt") LocalDateTime cancelledAt);
+
+    /** Registrations of an event in the given statuses, oldest first. */
+    @Query("""
+    SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.event
+     WHERE b.event.id = :eventId AND b.status IN :statuses
+     ORDER BY b.bookedAt ASC
+    """)
+    List<Booking> findForEventInStatuses(@Param("eventId") Long eventId,
+                                         @Param("statuses") java.util.Collection<BookingStatus> statuses);
 }

@@ -29,6 +29,10 @@ public class BookingDto {
         @Max(value = 10,message = "Cannot book more than 10 seats at once")
         private Integer seatsRequired;
 
+        /** Answers to the event's registration questions, keyed by question id. */
+        @jakarta.validation.constraints.Size(max = 20)
+        private java.util.Map<String, Object> answers;
+
     }
 
     @Getter
@@ -43,12 +47,15 @@ public class BookingDto {
         private String userName;
         private Long eventId;
         private String eventName;
+        private LocalDateTime eventDate;
+        private String eventVenue;
         private Integer seatsBooked;
         private BigDecimal totalAmount;
         private BookingStatus status;
         private LocalDateTime bookedAt;
         private LocalDateTime cancelledAt;
         private LocalDateTime expiresAt;
+        private LocalDateTime checkedInAt;
 
         public static Response from(Booking booking){
             Long userId = null;
@@ -73,12 +80,15 @@ public class BookingDto {
                     .userName(booking.getUser().getName())
                     .eventId(booking.getEvent().getId())
                     .eventName(booking.getEvent().getName())
+                    .eventDate(booking.getEvent().getEventDate())
+                    .eventVenue(booking.getEvent().getVenue())
                     .seatsBooked(booking.getSeatsBooked())
                     .totalAmount(booking.getTotalAmount())
                     .status(booking.getStatus())
                     .bookedAt(booking.getBookedAt())
                     .cancelledAt(booking.getCancelledAt())
                     .expiresAt(booking.getExpiresAt())
+                    .checkedInAt(booking.getCheckedInAt())
                     .build();
         }
     }

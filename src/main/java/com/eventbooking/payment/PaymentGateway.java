@@ -28,12 +28,35 @@ public interface PaymentGateway {
      */
     WebhookEvent parseWebhook(byte[] rawBody, Map<String, String> headers);
 
+    /**
+     * Every payment the provider knows for this order, newest first. Used by reconciliation to
+     * catch payments whose webhook and browser callback were both lost. Amounts in MAJOR units.
+     */
+    java.util.List<ProviderPayment> paymentsForOrder(String orderId);
+
     record ProviderOrder(String orderId) {}
 
-    record VerifiedPayment(String paymentId, String orderId, BigDecimal amount, String currency) {}
+    /** {@code fee}: the provider's fee including tax, in MAJOR units; null when not known. */
+    record ProviderPayment(String paymentId, String orderId, BigDecimal amount, String currency, boolean captured,
+                           BigDecimal fee) {
+        public ProviderPayment(String paymentId, String orderId, BigDecimal amount, String currency, boolean captured) {
+            this(paymentId, orderId, amount, currency, captured, null);
+        }
+    }
+
+    /** {@code fee}: the provider's fee including tax, in MAJOR units; null when not known. */
+    record VerifiedPayment(String paymentId, String orderId, BigDecimal amount, String currency, BigDecimal fee) {
+        public VerifiedPayment(String paymentId, String orderId, BigDecimal amount, String currency) {
+            this(paymentId, orderId, amount, currency, null);
+        }
+    }
 
     record WebhookEvent(String eventId, Type type, String orderId, String paymentId,
-                        BigDecimal amount, String currency) {
+                        BigDecimal amount, String currency, BigDecimal fee) {
+        public WebhookEvent(String eventId, Type type, String orderId, String paymentId,
+                            BigDecimal amount, String currency) {
+            this(eventId, type, orderId, paymentId, amount, currency, null);
+        }
         public enum Type { PAYMENT_CAPTURED, PAYMENT_FAILED, IGNORED }
     }
-}
+}
