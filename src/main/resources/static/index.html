@@ -250,7 +250,14 @@
                 <div class="registration-settings">
                     <label class="inline-check"><input type="checkbox" name="requiresApproval" id="requiresApproval"> Review registrations before confirming</label>
                     <small class="field-hint" id="requiresApprovalHint">For shortlisting: people apply, you approve or decline, and approved people get their ticket. Free events only.</small>
-                    <label>Registrations close <span class="optional">(optional)</span><input name="registrationDeadline" type="datetime-local"></label>
+                    <label><span class="label-line">Registrations close <span class="optional">(optional)</span></span><input name="registrationDeadline" type="datetime-local"></label>
+                    <label>Certificates<select name="certificates" id="certificatesMode">
+                        <option value="OFF">No certificates</option>
+                        <option value="CHECKED_IN">For people checked in at the door</option>
+                        <option value="EVERYONE">For everyone who registered</option>
+                    </select></label>
+                    <label class="hidden" id="certificateSignatoryField"><span class="label-line">Signed by <span class="optional">(optional)</span></span><input name="certificateSignatory" maxlength="120" placeholder="Dr. R. Kumar, Convener"></label>
+                    <small class="field-hint">People download them from their ticket once the event starts. You can change this, and add winners, later from Certificates.</small>
                 </div>
                 <div class="poster-field">
                     <label>Poster image<input type="file" id="posterFile" accept="image/jpeg,image/png,image/webp"></label>
@@ -430,6 +437,44 @@
         <a class="button button-outline" id="ticketCalGoogle" target="_blank" rel="noopener">Google Calendar</a>
         <a class="button button-outline" id="ticketCalOutlook" target="_blank" rel="noopener">Outlook</a>
         <button class="button button-outline" id="ticketCalIcs" type="button">Download .ics</button>
+    </div>
+</div></div>
+
+<div class="modal cert-modal" id="myCertificatesModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card">
+    <button class="modal-close" data-close aria-label="Close">×</button>
+    <h2 id="myCertEvent">Your certificates</h2>
+    <div id="myCertList" class="cert-list"></div>
+    <p class="field-hint cert-name-hint">Certificates use the name on your account. If it's wrong, <a href="#account" data-close>change it in Account details</a> and download again.</p>
+</div></div>
+
+<div class="modal cert-modal" id="certificatesModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card">
+    <button class="modal-close" data-close aria-label="Close">×</button>
+    <h2 id="certEventName">Certificates</h2>
+    <p class="cert-summary" id="certSummary"></p>
+    <form class="cert-settings" id="certSettingsForm">
+        <label>Who gets a certificate<select name="mode">
+            <option value="OFF">No certificates</option>
+            <option value="CHECKED_IN">People checked in at the door</option>
+            <option value="EVERYONE">Everyone who registered</option>
+        </select></label>
+        <label><span class="label-line">Signed by <span class="optional">(optional)</span></span><input name="signatory" maxlength="120" placeholder="Dr. R. Kumar, Convener"></label>
+        <button class="button button-outline compact" type="submit">Save</button>
+    </form>
+    <section class="cert-awards hidden" id="certAwards">
+        <h3>Winners and awards</h3>
+        <p class="field-hint" id="certAwardsHint"></p>
+        <form class="award-form" id="awardForm">
+            <label>Who<input name="person" required list="awardPeople" autocomplete="off" placeholder="Type a name or ticket reference"></label>
+            <datalist id="awardPeople"></datalist>
+            <label>Award<input name="title" required minlength="2" maxlength="120" list="awardSuggestions" autocomplete="off" placeholder="First place – Paper presentation"></label>
+            <datalist id="awardSuggestions"></datalist>
+            <button class="button button-primary compact" type="submit">Add award</button>
+        </form>
+        <div class="award-list" id="awardList"></div>
+    </section>
+    <div class="cert-footer">
+        <button class="button button-primary" id="certDownloadAll" type="button" disabled>Download all certificates</button>
+        <small class="field-hint">One ZIP with every PDF, to print or email.</small>
     </div>
 </div></div>
 

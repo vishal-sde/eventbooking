@@ -100,6 +100,8 @@ public class AccountDeletionService {
         tx.executeWithoutResult(status -> {
             // Bulk updates first: they clear the persistence context, so load the user after them.
             bookingRepository.clearAnswersForUser(user.getId());
+            bookingRepository.deleteAwardsForUser(user.getId());
+            bookingRepository.clearCertificateCodesForUser(user.getId());
             wishlistRepository.deleteAllForUser(user.getId());
             // Everything is settled (checked above), so the bank account and PAN are no longer needed.
             payoutProfileRepository.findByUserId(user.getId()).ifPresent(payoutProfileRepository::delete);

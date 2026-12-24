@@ -2519,3 +2519,45 @@ input:focus,select:focus,textarea:focus{border-color:var(--ballpoint);box-shadow
 .modal-card input:focus,.modal-card select:focus,.modal-card textarea:focus{border-color:var(--ballpoint);box-shadow:0 0 0 3px var(--ballpoint-wash);outline:none}
 label .optional{display:inline;font-weight:400;color:var(--muted);margin-left:4px}
 .sub-event-row{gap:10px}
+
+/* Certificates: attendee sheet and organizer screen. Rows are small passes with a coloured stub. */
+.cert-modal .modal-card{max-width:600px}
+.cert-list{display:grid;gap:10px;margin:14px 0 10px}
+.cert-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px 14px 20px;
+    border:1px solid var(--rule);border-left:6px solid var(--ballpoint);border-radius:var(--radius-md);background:var(--paper)}
+.cert-item.is-award{border-left-color:var(--margin-red)}
+.cert-item-text{display:grid;gap:2px;min-width:0}
+.cert-kind{font-weight:600;color:var(--ballpoint);font-size:15px}
+.cert-item.is-award .cert-kind{color:var(--margin-red)}
+.cert-item-text strong{font-family:var(--display);font-stretch:80%;font-size:20px;line-height:1.15}
+.cert-item-text small{color:var(--muted);letter-spacing:.03em}
+.cert-item-actions{display:grid;justify-items:end;gap:6px;flex:none}
+.cert-name-hint{margin-top:4px}
+.cert-summary{color:var(--muted);margin:4px 0 14px;line-height:1.45}
+.cert-settings{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;padding:14px;border:1px dashed var(--rule-strong);border-radius:var(--radius-md)}
+.cert-settings label{margin:0}
+.cert-awards{margin-top:18px}
+.cert-awards h3{font-family:var(--display);font-stretch:80%;font-size:20px;margin:0 0 4px}
+.award-form{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin:10px 0}
+.award-form label{margin:0}
+.award-list{display:grid}
+.award-row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px dashed var(--rule)}
+.award-row div{display:grid;min-width:0}
+.award-row span{color:var(--muted);overflow-wrap:anywhere}
+.award-row small{color:var(--muted);letter-spacing:.03em}
+.cert-footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.cert-footer .field-hint{margin:0}
+@media (max-width:640px){
+    .cert-settings,.award-form{grid-template-columns:1fr}
+    .cert-item{flex-direction:column;align-items:stretch}
+    .cert-item-actions{justify-items:stretch;grid-template-columns:1fr auto;align-items:center}
+    .award-row{grid-template-columns:1fr auto}
+    .award-row small{display:none}
+}
+/* "Signed by (optional)" on one line: labels are grids, so the text and its hint travel together. */
+.label-line{display:block}
+.label-line .optional{display:inline;margin-left:2px}
+.cert-item-text,.cert-item-text small,.cert-item-text strong,.cert-kind{text-align:left;justify-self:start}
+/* "Checked in" in the pass palette (was the old lime). */
+.attended{background:var(--ballpoint-wash);color:var(--ballpoint)}
+:root[data-theme="dark"] .attended{background:rgba(36,66,184,.35);color:#dce3f2}

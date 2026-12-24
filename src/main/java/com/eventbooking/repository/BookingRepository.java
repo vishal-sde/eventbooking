@@ -32,6 +32,28 @@ public interface BookingRepository extends JpaRepository<Booking,Long> {
     @Query("SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.event WHERE b.user.id = :userId ORDER BY b.bookedAt DESC")
     List<Booking> findByUserIdWithDetails(@Param("userId") Long userId);
 
+    /** Sets the certificate ID only if none is set yet, so two requests can't give one booking two IDs. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Booking b set b.certificateCode = :code where b.id = :id and b.certificateCode is null")
+    int assignCertificateCode(@Param("id") Long id, @Param("code") String code);
+
+    boolean existsByCertificateCode(String code);
+
+    @Query("SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.event WHERE b.certificateCode = :code")
+    Optional<Booking> findByCertificateCode(@Param("code") String code);
+
+    @Query("SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.event WHERE b.id = :id")
+    Optional<Booking> findByIdWithDetails(@Param("id") Long id);
+
+    // A deleted account's certificates stop verifying: the IDs and awards go with it.
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Booking b set b.certificateCode = null where b.user.id = :userId")
+    int clearCertificateCodesForUser(@Param("userId") Long userId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "DELETE a FROM awards a JOIN bookings b ON a.booking_id = b.id WHERE b.user_id = :userId", nativeQuery = true)
+    int deleteAwardsForUser(@Param("userId") Long userId);
+
     // Registration answers are personal data; they go when the account is deleted.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Booking b set b.answers = null where b.user.id = :userId")

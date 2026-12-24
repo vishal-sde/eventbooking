@@ -1213,8 +1213,10 @@ function bookingCard(booking) {
 
     // No Cancel on paid bookings until refunds exist.
     const freeRsvp = isConfirmed && Number(booking.totalAmount) === 0 && upcoming && !booking.checkedInAt;
+    const certificate = booking.certificateAvailable
+        ? `<button class="button button-primary compact" data-my-certificates="${ref}">Certificate</button>` : "";
     const actions = isConfirmed
-        ? `<button class="button button-outline compact" data-ticket="${ref}">View ticket</button>${freeRsvp ? `
+        ? `${certificate}<button class="button button-outline compact" data-ticket="${ref}">View ticket</button>${freeRsvp ? `
            <button class="button button-danger compact" data-cancel-booking="${ref}">Cancel RSVP</button>` : ""}`
         : booking.status === "APPLIED" && upcoming
         ? `<button class="button button-danger compact" data-cancel-booking="${ref}" data-confirm="Withdraw your registration?">Withdraw</button>`
@@ -1319,7 +1321,7 @@ function renderAdminEvents() {
     if (role !== "ADMIN" && role !== "ORGANIZER") return;
     const events = state.managedEvents;
     $("#adminEventCount").textContent = `${events.length} event${events.length === 1 ? "" : "s"}`;
-    $("#adminEventList").innerHTML = events.length ? events.map(event => `<article class="admin-event"><div><h4>${escapeHtml(event.name)}</h4><p class="admin-event-meta">${hostStateBadge(event)}<span>${dateTime.format(new Date(event.eventDate))} · ${escapeHtml(event.venue)} · ${event.totalSeats - event.availableSeats}/${event.totalSeats} booked</span></p>${event.approvalStatus === "REJECTED" && event.rejectionReason ? `<p class="rejection-note">Reviewer note: ${escapeHtml(event.rejectionReason)}</p>` : ""}</div><div class="admin-event-actions">${event.approvalStatus === "APPROVED" && event.status !== "CANCELLED" ? `<button class="button button-primary compact" data-checkin-event="${event.id}">Door</button><button class="button button-outline compact" data-registrations-event="${event.id}">Registrations</button>` : ""}${event.status === "UPCOMING" ? `<button class="button button-outline compact" data-edit-event="${event.id}">${event.approvalStatus === "REJECTED" ? "Fix and resubmit" : "Edit"}</button><button class="text-button danger-link" data-cancel-event="${event.id}">Cancel</button>` : ""}</div></article>`).join("") : `<p class="empty-hint">${role === "ORGANIZER" ? "You haven't created an event yet." : "No events yet."}</p>`;
+    $("#adminEventList").innerHTML = events.length ? events.map(event => `<article class="admin-event"><div><h4>${escapeHtml(event.name)}</h4><p class="admin-event-meta">${hostStateBadge(event)}<span>${dateTime.format(new Date(event.eventDate))} · ${escapeHtml(event.venue)} · ${event.totalSeats - event.availableSeats}/${event.totalSeats} booked</span></p>${event.approvalStatus === "REJECTED" && event.rejectionReason ? `<p class="rejection-note">Reviewer note: ${escapeHtml(event.rejectionReason)}</p>` : ""}</div><div class="admin-event-actions">${event.approvalStatus === "APPROVED" && event.status !== "CANCELLED" ? `<button class="button button-primary compact" data-checkin-event="${event.id}">Door</button><button class="button button-outline compact" data-registrations-event="${event.id}">Registrations</button><button class="button button-outline compact" data-certificates-event="${event.id}">Certificates</button>` : ""}${event.status === "UPCOMING" ? `<button class="button button-outline compact" data-edit-event="${event.id}">${event.approvalStatus === "REJECTED" ? "Fix and resubmit" : "Edit"}</button><button class="text-button danger-link" data-cancel-event="${event.id}">Cancel</button>` : ""}</div></article>`).join("") : `<p class="empty-hint">${role === "ORGANIZER" ? "You haven't created an event yet." : "No events yet."}</p>`;
     renderReviewQueue();
     renderAdminStats();
 }
@@ -1344,6 +1346,9 @@ function editEvent(id) {
     renderSubEventBuilder(event.subEvents || []);
     form.elements.requiresApproval.checked = Boolean(event.requiresApproval);
     form.elements.registrationDeadline.value = event.registrationDeadline ? event.registrationDeadline.slice(0, 16) : "";
+    form.elements.certificates.value = event.certificates || "OFF";
+    form.elements.certificateSignatory.value = event.certificateSignatory || "";
+    syncCertificateFields();
     syncApprovalAvailability();
     openEventForm();
     $("#eventFormTitle").textContent = "Edit event";
@@ -1362,6 +1367,7 @@ function resetEventForm() {
     showPosterPreview("");
     renderQuestionBuilder([]);
     renderSubEventBuilder([]);
+    syncCertificateFields();
     syncApprovalAvailability();
     $("#eventFormTitle").textContent = "Create an event";
     const submitLabel = state.user?.role === "ORGANIZER" ? "Submit for review" : "Publish event";
@@ -1666,7 +1672,9 @@ $("#eventForm").addEventListener("submit", async event => {
         questions: collectQuestions(),
         subEvents: collectSubEvents(),
         requiresApproval: form.elements.requiresApproval.checked && Number(raw.ticketPrice) === 0,
-        registrationDeadline: raw.registrationDeadline || null
+        registrationDeadline: raw.registrationDeadline || null,
+        certificates: raw.certificates || "OFF",
+        certificateSignatory: raw.certificates && raw.certificates !== "OFF" ? (raw.certificateSignatory || "") : ""
     };
     if (!state.editingEventId) payload.totalSeats = Number(raw.totalSeats);
     try {
@@ -1977,9 +1985,17 @@ $("#checkInCsv").addEventListener("click", async () => {
 
 /** Fetches a CSV with the sign-in header and saves it as a file. */
 async function downloadCsv(path, filename) {
+    return downloadFile(path, filename);
+}
+
+/** Downloads with the sign-in token. Shows the server's reason when it refuses. */
+async function downloadFile(path, filename) {
     try {
         const response = await fetch(path, { headers: { Authorization: `Bearer ${state.token}` } });
-        if (!response.ok) throw new Error(`Download failed (${response.status})`);
+        if (!response.ok) {
+            const body = await response.json().catch(() => null);
+            throw new Error(body?.message || `Download failed (${response.status})`);
+        }
         const link = document.createElement("a");
         link.href = URL.createObjectURL(await response.blob());
         link.download = filename;
@@ -1989,6 +2005,217 @@ async function downloadCsv(path, filename) {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     } catch (error) { toast(error.message, "error"); }
 }
+
+// ---- Certificates -----------------------------------------------------------------------------
+/** "7KQ2M9XD3P" → "7KQ2M-9XD3P" */
+function formatCertCode(code = "") {
+    return code.length === 10 ? `${code.slice(0, 5)}-${code.slice(5)}` : code;
+}
+
+function syncCertificateFields() {
+    const form = $("#eventForm");
+    const on = form.elements.certificates.value !== "OFF";
+    $("#certificateSignatoryField").classList.toggle("hidden", !on);
+}
+$("#certificatesMode").addEventListener("change", syncCertificateFields);
+
+// Attendee: their certificates for one booking.
+async function openMyCertificates(ref) {
+    const booking = state.bookings.find(b => b.bookingRef === ref);
+    $("#myCertEvent").textContent = booking?.eventName || "Your certificates";
+    $("#myCertList").innerHTML = `<p class="empty-hint">Loading…</p>`;
+    openModal("myCertificatesModal");
+    try {
+        const items = await api(`/api/bookings/${encodeURIComponent(ref)}/certificates`);
+        $("#myCertList").innerHTML = items.length
+            ? items.map(item => myCertificateRow(ref, item)).join("")
+            : `<p class="empty-hint">No certificate for this event yet.</p>`;
+    } catch (error) {
+        $("#myCertList").innerHTML = `<p class="empty-hint">${escapeHtml(error.message)}</p>`;
+    }
+}
+
+function myCertificateRow(ref, item) {
+    const award = item.kind === "award";
+    return `<article class="cert-item${award ? " is-award" : ""}">
+        <div class="cert-item-text">
+            <span class="cert-kind">${award ? "Certificate of achievement" : "Certificate of participation"}</span>
+            ${award ? `<strong>${escapeHtml(item.title)}</strong>` : ""}
+            <small>ID ${escapeHtml(formatCertCode(item.code))}</small>
+        </div>
+        <div class="cert-item-actions">
+            <button class="button button-primary compact" type="button" data-cert-download="${escapeHtml(ref)}" data-code="${escapeHtml(item.code)}" data-file="${escapeHtml(item.fileName)}">Download PDF</button>
+            <button class="text-button" type="button" data-cert-copy="${escapeHtml(item.code)}">Copy verify link</button>
+        </div>
+    </article>`;
+}
+
+// Organizer: settings, winners and the ZIP for one event.
+const cert = { eventId: null, overview: null, attendees: [] };
+
+async function openCertificates(eventId) {
+    cert.eventId = Number(eventId);
+    cert.overview = null;
+    const event = state.managedEvents.find(e => e.id === cert.eventId);
+    $("#certEventName").textContent = event ? `Certificates · ${event.name}` : "Certificates";
+    $("#certSummary").textContent = "Loading…";
+    $("#certAwards").classList.add("hidden");
+    openModal("certificatesModal");
+    await loadCertificates();
+}
+
+async function loadCertificates() {
+    try {
+        const [overview, door] = await Promise.all([
+            api(`/api/organizer/events/${cert.eventId}/certificates`),
+            api(`/api/organizer/events/${cert.eventId}/attendees`).catch(() => null)
+        ]);
+        cert.overview = overview;
+        cert.attendees = door?.attendees || [];
+        renderCertificates();
+    } catch (error) {
+        $("#certSummary").textContent = error.message;
+    }
+}
+
+function renderCertificates() {
+    const o = cert.overview;
+    if (!o) return;
+    const event = state.managedEvents.find(e => e.id === cert.eventId);
+    const mode = o.mode || "OFF";
+    const settings = $("#certSettingsForm");
+    settings.elements.mode.value = mode;
+    settings.elements.signatory.value = o.signatory || "";
+
+    const people = n => `${n} ${n === 1 ? "person" : "people"}`;
+    let summary;
+    if (mode === "OFF") {
+        summary = "Certificates are off. Turn them on and each attendee can download theirs from their ticket.";
+    } else if (!o.eventStarted) {
+        const when = event?.eventDate ? dateTime.format(new Date(event.eventDate)) : "the event";
+        summary = mode === "CHECKED_IN"
+            ? `Only people checked in at the door get one. They unlock when the event starts (${when}).`
+            : `All ${people(o.confirmed)} registered will get one. They unlock when the event starts (${when}).`;
+    } else {
+        summary = mode === "CHECKED_IN"
+            ? `${people(o.eligible)} checked in at the door ${o.eligible === 1 ? "has" : "have"} a certificate (of ${o.confirmed} registered).`
+            : `${people(o.eligible)} ${o.eligible === 1 ? "has" : "have"} a certificate.`;
+        summary += " They can download it from their ticket now.";
+    }
+    $("#certSummary").textContent = summary;
+
+    const awardsOn = mode !== "OFF";
+    $("#certAwards").classList.toggle("hidden", !awardsOn);
+    $("#awardForm").classList.toggle("hidden", !o.eventStarted);
+    $("#certAwardsHint").textContent = !o.eventStarted
+        ? "Add winners once the event has started. Each winner gets a certificate of achievement too."
+        : mode === "CHECKED_IN" ? "Winners need to have been checked in at the door." : "";
+    const eligiblePeople = cert.attendees.filter(a => mode !== "CHECKED_IN" || a.checkedInAt);
+    $("#awardPeople").innerHTML = eligiblePeople
+        .map(a => `<option value="${escapeHtml(`${a.name} · ${a.bookingRef}`)}"></option>`).join("");
+    const places = ["First place", "Second place", "Third place"];
+    const subs = (event?.subEvents || []).map(s => s.name);
+    const suggestions = subs.length ? subs.flatMap(name => places.map(p => `${p} – ${name}`)) : [...places, "Winner", "Runner-up"];
+    $("#awardSuggestions").innerHTML = [...suggestions, "Best paper", "Special mention"]
+        .map(text => `<option value="${escapeHtml(text)}"></option>`).join("");
+    $("#awardList").innerHTML = o.awards.length ? o.awards.map(a => `<div class="award-row">
+            <div><strong>${escapeHtml(a.attendeeName)}</strong><span>${escapeHtml(a.title)}</span></div>
+            <small>ID ${escapeHtml(formatCertCode(a.code))}</small>
+            <button class="text-button danger-link" type="button" data-remove-award="${a.id}" data-award-label="${escapeHtml(`${a.title} for ${a.attendeeName}`)}">Remove</button>
+        </div>`).join("") : (o.eventStarted ? `<p class="empty-hint">No awards yet.</p>` : "");
+
+    $("#certDownloadAll").disabled = !(awardsOn && o.eventStarted && (o.eligible > 0 || o.awards.length > 0));
+}
+
+$("#certSettingsForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const mode = form.elements.mode.value;
+    const was = cert.overview?.mode;
+    if (was && was !== "OFF" && mode === "OFF" && cert.overview.eventStarted
+        && !confirm("Turn certificates off? Certificates already downloaded will stop showing as valid when checked.")) {
+        form.elements.mode.value = was;
+        return;
+    }
+    setBusy(form, true);
+    try {
+        cert.overview = await api(`/api/organizer/events/${cert.eventId}/certificates`, {
+            method: "PUT", body: JSON.stringify({ mode, signatory: form.elements.signatory.value })
+        });
+        const event = state.managedEvents.find(e => e.id === cert.eventId);
+        if (event) { event.certificates = cert.overview.mode; event.certificateSignatory = cert.overview.signatory; }
+        renderCertificates();
+        toast("Certificate settings saved");
+    } catch (error) { toast(error.message, "error"); }
+    finally { setBusy(form, false); }
+});
+
+$("#awardForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const typed = form.elements.person.value.trim();
+    // "Asha Rao · EVT-1A2B" from the list, or a reference typed straight in.
+    const match = cert.attendees.find(a => `${a.name} · ${a.bookingRef}` === typed)
+        || cert.attendees.find(a => a.bookingRef.toLowerCase() === typed.toLowerCase())
+        || cert.attendees.filter(a => a.name.toLowerCase() === typed.toLowerCase()).at(0);
+    const sameName = match ? cert.attendees.filter(a => a.name.toLowerCase() === typed.toLowerCase()).length : 0;
+    if (!match) { toast("Pick someone from the list, or type their ticket reference", "error"); return; }
+    if (sameName > 1) { toast("More than one person has that name: pick from the list", "error"); return; }
+    setBusy(form, true);
+    try {
+        await api(`/api/organizer/events/${cert.eventId}/awards`, {
+            method: "POST", body: JSON.stringify({ bookingRef: match.bookingRef, title: form.elements.title.value })
+        });
+        form.reset();
+        toast(`Award added for ${match.name}`);
+        await loadCertificates();
+    } catch (error) { toast(error.message, "error"); }
+    finally { setBusy(form, false); }
+});
+
+$("#certDownloadAll").addEventListener("click", async event => {
+    const button = event.currentTarget;
+    const eventInfo = state.managedEvents.find(e => e.id === cert.eventId);
+    button.disabled = true;
+    const label = button.textContent;
+    button.textContent = "Preparing…";
+    try {
+        await downloadFile(`/api/organizer/events/${cert.eventId}/certificates.zip`,
+            `${slugify(eventInfo?.name || "event")}-certificates.zip`);
+    } finally {
+        button.textContent = label;
+        renderCertificates();
+    }
+});
+
+document.addEventListener("click", async event => {
+    const openMine = event.target.closest("[data-my-certificates]");
+    const openOrg = event.target.closest("[data-certificates-event]");
+    const download = event.target.closest("[data-cert-download]");
+    const copy = event.target.closest("[data-cert-copy]");
+    const remove = event.target.closest("[data-remove-award]");
+    if (openMine) openMyCertificates(openMine.dataset.myCertificates);
+    if (openOrg) openCertificates(openOrg.dataset.certificatesEvent);
+    if (download) {
+        download.disabled = true;
+        await downloadFile(`/api/bookings/${encodeURIComponent(download.dataset.certDownload)}/certificates/${encodeURIComponent(download.dataset.code)}`,
+            download.dataset.file || "certificate.pdf");
+        download.disabled = false;
+    }
+    if (copy) {
+        const link = `${location.origin}/c/${copy.dataset.certCopy}`;
+        try { await navigator.clipboard.writeText(link); toast("Verify link copied"); }
+        catch { toast(link); }
+    }
+    if (remove) {
+        if (!confirm(`Remove "${remove.dataset.awardLabel}"? Its certificate will stop showing as valid.`)) return;
+        try {
+            await api(`/api/organizer/events/${cert.eventId}/awards/${remove.dataset.removeAward}`, { method: "DELETE" });
+            toast("Award removed");
+            await loadCertificates();
+        } catch (error) { toast(error.message, "error"); }
+    }
+});
 
 // ---- Earnings (organizer) -------------------------------------------------------------------
 const profileStatusLabels = { PENDING_REVIEW: "Being verified", VERIFIED: "Verified", REJECTED: "Needs changes" };

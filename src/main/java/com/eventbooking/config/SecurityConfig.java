@@ -159,7 +159,7 @@ public class SecurityConfig {
                         .requestMatchers("/", "/index.html", "/css/**", "/js/**", "/fonts/**", "/favicon.ico", "/favicon.svg").permitAll()
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/e/**", "/sitemap.xml", "/robots.txt", "/media/**", "/door",
-                                "/terms", "/privacy", "/refunds", "/help", "/legal/**").permitAll()
+                                "/terms", "/privacy", "/refunds", "/help", "/legal/**", "/c", "/c/*").permitAll()
                         // Volunteers have no account: DoorLinkService checks the link's secret instead.
                         .requestMatchers("/api/door/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/users", "/api/auth/login", "/api/auth/google",

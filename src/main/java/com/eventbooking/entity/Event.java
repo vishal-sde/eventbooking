@@ -83,6 +83,16 @@ public class Event {
     @Column(columnDefinition = "TEXT")
     private String registrationQuestions;
 
+    /** Who gets a participation certificate. */
+    @Enumerated(value = EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private CertificateMode certificates = CertificateMode.OFF;
+
+    /** Printed under the signature line, e.g. "Dr. R. Kumar, Convener"; null prints the host name. */
+    @Column(name = "certificate_signatory", length = 120)
+    private String certificateSignatory;
+
     @Version
     @Column(nullable = false)
     private Long version;

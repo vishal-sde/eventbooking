@@ -62,6 +62,8 @@ public class BookingDto {
         private LocalDateTime checkedInAt;
         /** Chosen sub-events, e.g. "Quiz, Paper presentation"; null if the event has none. */
         private String subEvents;
+        /** A participation certificate can be downloaded (GET /api/bookings/{ref}/certificates). */
+        private boolean certificateAvailable;
 
         public static Response from(Booking booking){
             Long userId = null;
@@ -96,6 +98,7 @@ public class BookingDto {
                     .cancelledAt(booking.getCancelledAt())
                     .expiresAt(booking.getExpiresAt())
                     .checkedInAt(booking.getCheckedInAt())
+                    .certificateAvailable(com.eventbooking.service.CertificateRules.participation(booking, LocalDateTime.now()))
                     .build();
         }
     }

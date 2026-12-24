@@ -3,6 +3,7 @@ package com.eventbooking.service;
 import com.eventbooking.dto.EventDto;
 import com.eventbooking.entity.ApprovalStatus;
 import com.eventbooking.entity.Category;
+import com.eventbooking.entity.CertificateMode;
 import com.eventbooking.entity.Event;
 import com.eventbooking.entity.BookingStatus;
 import com.eventbooking.entity.Status;
@@ -67,6 +68,8 @@ public class EventService {
                 .registrationQuestions(RegistrationForms.serialize(request.getQuestions()))
                 .requiresApproval(Boolean.TRUE.equals(request.getRequiresApproval()))
                 .registrationDeadline(request.getRegistrationDeadline())
+                .certificates(request.getCertificates() != null ? request.getCertificates() : CertificateMode.OFF)
+                .certificateSignatory(blankToNull(request.getCertificateSignatory()))
                 .build();
         checkRegistrationRules(event, subEventMax);
         Event saved = eventRepository.save(event);
@@ -187,6 +190,13 @@ public class EventService {
             event.setRequiresApproval(request.getRequiresApproval());
         }
         event.setRegistrationDeadline(request.getRegistrationDeadline());
+        // Certificate settings are not shown before the event, so changing them needs no new review.
+        if (request.getCertificates() != null) {
+            event.setCertificates(request.getCertificates());
+        }
+        if (request.getCertificateSignatory() != null) {
+            event.setCertificateSignatory(blankToNull(request.getCertificateSignatory()));
+        }
         checkRegistrationRules(event, newSubEventMax);
         subEvents.save(event, request.getSubEvents(), LocalDateTime.now());
         // An organizer fixing a rejected event is resubmitting it for review.
@@ -349,5 +359,9 @@ public class EventService {
         } else {
             safe.run();
         }
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 }

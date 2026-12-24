@@ -505,3 +505,35 @@ An event can carry up to 20 sub-events: a paper presentation, a quiz, a workshop
 ### Exports
 
 `GET /api/organizer/events/{eventId}/attendees.csv?subEvent={id}` exports only the people registered for that sub-event. Without `subEvent`, the export covers everyone and, for fests, adds a "Sub-events" column.
+
+## Certificates
+
+Each event has a certificate setting, `certificates`, on the event (`EventDto`), plus an optional `certificateSignatory` (e.g. "Dr. R. Kumar, Convener") printed under the signature line. If there's no signatory, the host name is printed instead.
+
+| `certificates` | Who gets a participation certificate |
+|---|---|
+| `OFF` (default) | No one |
+| `CHECKED_IN` | People admitted at the door |
+| `EVERYONE` | Every confirmed registration |
+
+Certificates unlock when the event starts and only for confirmed bookings. They are checked live: turning certificates off or cancelling the event withdraws them, and they stop verifying. Deleting an account clears its certificate IDs and awards.
+
+Every certificate has a 10-character ID (no 0/O/1/I), printed as `7KQ2M-9XD3P`. A participation ID is created the first time the certificate is issued. An award gets its ID when the award is added.
+
+### Attendee (booking owner, the event's organizer, or `ADMIN`)
+
+- `BookingDto.Response.certificateAvailable`: the tickets screen shows a "Certificate" button when this is true.
+- `GET /api/bookings/{reference}/certificates`: lists `[{ kind: "participation" | "award", title, code, fileName }]`.
+- `GET /api/bookings/{reference}/certificates/{code}`: the PDF (A4 landscape, about 65 KB, fonts embedded, text selectable).
+
+### Organizer (event owner or `ADMIN`)
+
+- `GET /api/organizer/events/{eventId}/certificates`: returns `{ mode, signatory, eventStarted, eligible, confirmed, checkedIn, awards[] }`.
+- `PUT /api/organizer/events/{eventId}/certificates` with `{ "mode": "CHECKED_IN", "signatory": "..." }`. Works after the event too, which is when most organizers think of it.
+- `POST /api/organizer/events/{eventId}/awards` with `{ "bookingRef": "BK-...", "title": "First place – Quiz" }`. Returns `201`. Only after the event starts, only for confirmed bookings, and only for checked-in ones in `CHECKED_IN` mode. The same title twice for one person returns `409`. At most 500 awards per event.
+- `DELETE /api/organizer/events/{eventId}/awards/{awardId}`: returns `204`. That award's certificate stops verifying.
+- `GET /api/organizer/events/{eventId}/certificates.zip`: every participation and award PDF in one ZIP. If nobody qualifies yet, you get `400` with the reason.
+
+### Public check
+
+`GET /c/{code}` is a plain HTML page with no sign-in. It shows the name, the certificate type or award, the event, date, venue and organiser, or "We couldn't find this certificate". It's marked `noindex` so names don't end up in search results. `GET /c?code=...` (the page's own form) redirects to `/c/{CODE}`. Set `PUBLIC_BASE_URL` in production, because the link printed on certificates is built from it.

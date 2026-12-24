@@ -2,6 +2,7 @@ package com.eventbooking.dto;
 
 import com.eventbooking.entity.ApprovalStatus;
 import com.eventbooking.entity.Category;
+import com.eventbooking.entity.CertificateMode;
 import com.eventbooking.entity.Event;
 import com.eventbooking.entity.Status;
 import jakarta.validation.constraints.*;
@@ -71,6 +72,13 @@ public class EventDto {
         @jakarta.validation.Valid
         @Size(max = 20, message = "An event can have at most 20 sub-events")
         private List<SubEventDto.Request> subEvents;
+
+        /** Who gets a participation certificate: OFF, EVERYONE or CHECKED_IN. Left out: OFF (create), unchanged (update). */
+        private CertificateMode certificates;
+
+        /** Name printed under the signature line, e.g. "Dr. R. Kumar, Convener". Blank clears it. */
+        @Size(max = 120, message = "Keep the signatory under 120 characters")
+        private String certificateSignatory;
     }
 
     @Getter
@@ -125,6 +133,13 @@ public class EventDto {
         @jakarta.validation.Valid
         @Size(max = 20, message = "An event can have at most 20 sub-events")
         private List<SubEventDto.Request> subEvents;
+
+        /** Who gets a participation certificate: OFF, EVERYONE or CHECKED_IN. Left out: OFF (create), unchanged (update). */
+        private CertificateMode certificates;
+
+        /** Name printed under the signature line, e.g. "Dr. R. Kumar, Convener". Blank clears it. */
+        @Size(max = 120, message = "Keep the signatory under 120 characters")
+        private String certificateSignatory;
     }
 
     @Getter
@@ -159,6 +174,8 @@ public class EventDto {
         private boolean registrationOpen;
         /** The fest's sub-events, when it has them (filled in by EventService). */
         private List<SubEventDto.Response> subEvents;
+        private CertificateMode certificates;
+        private String certificateSignatory;
         private Long version;
         private LocalDateTime createdAt;
         private LocalDateTime updatedAt;
@@ -184,6 +201,8 @@ public class EventDto {
                     .questions(com.eventbooking.service.RegistrationForms.parse(event.getRegistrationQuestions()))
                     .requiresApproval(event.isRequiresApproval())
                     .registrationDeadline(event.getRegistrationDeadline())
+                    .certificates(event.getCertificates())
+                    .certificateSignatory(event.getCertificateSignatory())
                     .registrationOpen(event.getStatus() == com.eventbooking.entity.Status.UPCOMING
                             && (event.getRegistrationDeadline() == null
                                 || LocalDateTime.now().isBefore(event.getRegistrationDeadline())))

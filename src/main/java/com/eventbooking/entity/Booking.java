@@ -66,6 +66,10 @@ public class Booking {
     @Column(name = "session_names", length = 1000)
     private String sessionNames;
 
+    /** Public ID of this booking's participation certificate; set when first issued. */
+    @Column(name = "certificate_code", length = 10, unique = true)
+    private String certificateCode;
+
     @PrePersist
     private void onCreate(){
         bookedAt  = LocalDateTime.now();
