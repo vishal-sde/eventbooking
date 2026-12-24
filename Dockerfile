@@ -2,13 +2,17 @@
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /build
 
-# Cache dependencies separately from source for faster rebuilds
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
-RUN chmod +x mvnw && ./mvnw -B dependency:go-offline
-
 COPY src ./src
-RUN ./mvnw -B clean package -DskipTests
+# Maven's download folder is a BuildKit cache mount: it survives rebuilds, even
+# `docker compose build --no-cache`, so libraries are downloaded once, not on
+# every build. Downloads that fail are retried, since one timeout used to fail
+# the whole build.
+RUN --mount=type=cache,target=/root/.m2 \
+    chmod +x mvnw && ./mvnw -B clean package -DskipTests \
+      -Daether.connector.http.retryHandler.count=6 \
+      -Daether.connector.requestTimeout=60000
 
 # ---------- Runtime stage ----------
 FROM eclipse-temurin:21-jre AS runtime
