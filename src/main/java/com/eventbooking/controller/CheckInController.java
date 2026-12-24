@@ -30,8 +30,12 @@ public class CheckInController {
     }
 
     @GetMapping(value = "/api/organizer/events/{eventId}/attendees.csv", produces = "text/csv;charset=UTF-8")
-    public ResponseEntity<String> attendeesCsv(@PathVariable Long eventId, @AuthenticationPrincipal Jwt jwt) {
-        String csv = checkInService.attendeesCsv(eventId, Actor.from(jwt));
+    public ResponseEntity<String> attendeesCsv(@PathVariable Long eventId,
+                                               @org.springframework.web.bind.annotation.RequestParam(required = false) Long subEvent,
+                                               @AuthenticationPrincipal Jwt jwt) {
+        // ?subEvent=ID exports one competition's participants only.
+        String csv = subEvent == null ? checkInService.attendeesCsv(eventId, Actor.from(jwt))
+                : checkInService.attendeesCsv(eventId, Actor.from(jwt), subEvent);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"attendees-event-" + eventId + ".csv\"")
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")

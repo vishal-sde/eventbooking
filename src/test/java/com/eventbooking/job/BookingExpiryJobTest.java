@@ -27,6 +27,7 @@ class BookingExpiryJobTest {
     @Mock private BookingRepository bookingRepository;
     @Mock private EventRepository eventRepository;
     @Mock private TransactionTemplate tx;          // NEW
+    @Mock private com.eventbooking.service.SubEventService subEvents;
 
     @InjectMocks
     private BookingExpiryJob bookingExpiryJob;
@@ -151,4 +152,4 @@ class BookingExpiryJobTest {
         verify(bookingRepository, times(2)).claimForExpiry(anyLong(), any(LocalDateTime.class));
         verify(eventRepository, times(2)).releaseSeats(eq(1L), anyInt(), any(LocalDateTime.class));
     }
-}
+}

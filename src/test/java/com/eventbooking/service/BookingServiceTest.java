@@ -43,6 +43,7 @@ class BookingServiceTest {
     @Mock private DistributedLockService lockService;
     @Mock private EmailService emailService;
     @Mock private TransactionTemplate tx;          // NEW
+    @Mock private SubEventService subEvents;
 
     @InjectMocks
     private BookingService bookingService;
@@ -53,6 +54,8 @@ class BookingServiceTest {
 
     @BeforeEach
     void setUp() {
+        // These tests are about single events: no sub-events to choose.
+        lenient().when(subEvents.choose(any(), any())).thenReturn(SubEventService.Selection.NONE);
         testUser = User.builder()
                 .id(1L)
                 .name("Test User")

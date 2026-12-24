@@ -43,6 +43,7 @@ class EventOrganizerFlowTest {
     @Mock private EventRefundService eventRefunds;
     @Mock private EmailService emailService;
     @Mock private BookingRepository bookingRepository;
+    @Mock private SubEventService subEvents;
     @InjectMocks private EventService eventService;
 
     private Event pendingEvent;

@@ -41,6 +41,7 @@ class BookingServiceCancelGetListTest {
     @Mock private UserRepository userRepository;
     @Mock private DistributedLockService lockService;
     @Mock private TransactionTemplate tx;          // NEW
+    @Mock private SubEventService subEvents;
 
     @InjectMocks
     private BookingService bookingService;

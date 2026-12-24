@@ -41,9 +41,12 @@ public class RegistrationService {
     private final DistributedLockService lockService;
     private final TransactionTemplate tx;
     private final EmailService emailService;
+    private final SubEventService subEvents;
 
     public RegistrationService(EventRepository eventRepository, BookingRepository bookingRepository,
-                               DistributedLockService lockService, TransactionTemplate tx, EmailService emailService) {
+                               DistributedLockService lockService, TransactionTemplate tx, EmailService emailService,
+                               SubEventService subEvents) {
+        this.subEvents = subEvents;
         this.eventRepository = eventRepository;
         this.bookingRepository = bookingRepository;
         this.lockService = lockService;
@@ -107,11 +110,18 @@ public class RegistrationService {
                     skipped.add(new Skipped(ref, "Not enough seats left"));
                     continue;
                 }
+                // The sub-events they applied for need a seat each too.
+                if (!subEvents.tryReserveFor(booking.getId(), eventId, booking.getSeatsBooked())) {
+                    eventRepository.releaseSeats(eventId, booking.getSeatsBooked(), now);
+                    skipped.add(new Skipped(ref, "A sub-event they chose is full"));
+                    continue;
+                }
                 if (bookingRepository.decideApplication(booking.getId(), BookingStatus.CONFIRMED, null) == 1) {
                     approvedRefs.add(ref);
                 } else {
-                    // Withdrawn between our read and our update: give the seat back.
+                    // Withdrawn between our read and our update: give the seats back.
                     eventRepository.releaseSeats(eventId, booking.getSeatsBooked(), now);
+                    subEvents.releaseFor(booking.getId(), booking.getSeatsBooked());
                     skipped.add(new Skipped(ref, "Already decided or withdrawn"));
                 }
             }

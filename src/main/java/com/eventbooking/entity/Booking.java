@@ -62,6 +62,10 @@ public class Booking {
     @Column(columnDefinition = "TEXT")
     private String answers;
 
+    /** Names of the chosen sub-events ("Quiz, Paper presentation"); null for events without them. */
+    @Column(name = "session_names", length = 1000)
+    private String sessionNames;
+
     @PrePersist
     private void onCreate(){
         bookedAt  = LocalDateTime.now();

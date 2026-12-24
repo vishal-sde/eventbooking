@@ -264,6 +264,11 @@
                     <div id="questionList"></div>
                     <button type="button" class="button button-outline compact" id="addQuestion">+ Add question</button>
                 </div>
+                <div class="questions-builder sub-events-builder">
+                    <div class="questions-head"><strong>Sub-events</strong><small>Running a fest? Add each competition or workshop with its own seats and price. People pick the ones they want; the ticket price above becomes the entry fee (often ₹0) and total seats the fest's overall limit.</small></div>
+                    <div id="subEventList"></div>
+                    <button type="button" class="button button-outline compact" id="addSubEvent">+ Add sub-event</button>
+                </div>
                 <button class="button button-primary full" type="submit" id="eventSubmit">Publish event</button>
             </form>
             <div class="panel admin-events"><div class="panel-heading"><div><h3 id="adminEventsHeading">All events</h3><span id="adminEventCount">0 events</span></div><button type="button" class="button button-dark compact" id="newEventButton">+ New event</button></div><div id="adminEventList"></div></div>
@@ -299,11 +304,10 @@
 
 <div class="modal city-modal" id="cityModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card">
     <button class="modal-close" data-close aria-label="Close">×</button>
-    <span class="eyebrow dark">Your city</span>
     <h2>Where are you?</h2>
     <button type="button" class="button button-primary full" id="detectCity"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>Detect my city</button>
     <small class="field-hint">Your location stays on your phone. We only use it to pick the nearest city.</small>
-    <label class="city-search"><input type="search" id="citySearch" placeholder="Search cities" autocomplete="off" aria-label="Search cities"></label>
+    <label class="city-search"><input type="search" id="citySearch" placeholder="Search a city or state" autocomplete="off" aria-label="Search a city or state"></label>
     <div class="city-list" id="cityList" role="listbox" aria-label="Cities"></div>
 </div></div>
 
@@ -377,6 +381,7 @@
             <li><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/></svg><span><strong id="detailsSeats"></strong><small id="detailsSeatsNote"></small></span></li>
         </ul>
         <p class="details-registration" id="detailsRegistration"></p>
+        <div class="details-subevents hidden" id="detailsSubEvents"><h3 class="details-about">What's on</h3><div id="detailsSubEventList"></div></div>
         <h3 class="details-about">About this event</h3>
         <p class="details-description" id="detailsDescription"></p>
         <div class="details-policy" id="detailsPolicy"></div>
@@ -404,7 +409,7 @@
     </div>
 </div></div>
 
-<div class="modal" id="bookingModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close aria-label="Close">×</button><span class="eyebrow dark">Reserve your place</span><h2 id="bookingEventName">Book event</h2><p id="bookingEventMeta"></p><form id="bookingForm"><input type="hidden" name="eventId"><label>Number of seats<input type="number" name="seatsRequired" min="1" max="10" value="1" required></label><div id="bookingQuestions" class="booking-questions"></div><div class="price-preview"><span>Estimated total</span><strong id="bookingTotal">₹0</strong></div><button class="button button-primary full" type="submit">Confirm booking</button></form></div></div>
+<div class="modal" id="bookingModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close aria-label="Close">×</button><span class="eyebrow dark">Reserve your place</span><h2 id="bookingEventName">Book event</h2><p id="bookingEventMeta"></p><form id="bookingForm"><input type="hidden" name="eventId"><label>Number of seats<input type="number" name="seatsRequired" min="1" max="10" value="1" required></label><fieldset class="sub-event-picker hidden" id="bookingSubEvents"><legend>Choose what you're registering for</legend><div id="bookingSubEventList"></div></fieldset><div id="bookingQuestions" class="booking-questions"></div><div class="price-preview"><span>Estimated total</span><strong id="bookingTotal">₹0</strong></div><button class="button button-primary full" type="submit">Confirm booking</button></form></div></div>
 
 <div class="modal ticket-modal" id="ticketModal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card">
     <button class="modal-close" data-close aria-label="Close">×</button>
@@ -417,6 +422,7 @@
             <div><span>Venue</span><strong id="ticketVenue"></strong></div>
             <div><span>Date &amp; time</span><strong id="ticketDate"></strong></div>
             <div><span>Seats</span><strong id="ticketSeats"></strong></div>
+            <div class="hidden" id="ticketSubEventsRow"><span>Registered for</span><strong id="ticketSubEvents"></strong></div>
         </div>
     </div>
     <p class="ticket-note" id="ticketNote">Show this QR code at the entrance. It works offline once it has loaded.</p>
@@ -453,6 +459,7 @@
     <h2 id="checkInEventName">Event</h2>
     <p class="volunteer-note" id="checkInVolunteerNote"></p>
     <p class="checkin-count"><strong id="checkInCount">0 / 0</strong> people checked in
+        <select id="checkInCsvScope" class="hidden" aria-label="Which attendees to download"></select>
         <button type="button" class="text-button" id="checkInCsv">Download attendee list (CSV)</button></p>
     <div class="checkin-camera">
         <video id="checkInVideo" playsinline muted></video>
@@ -489,6 +496,7 @@
 <div class="toast-region" id="toastRegion" aria-live="polite"></div>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="/js/vendor/qrcode.js"></script>
+<script src="/js/cities.js"></script>
 <script src="/js/app.js"></script>
 </body>
 </html>

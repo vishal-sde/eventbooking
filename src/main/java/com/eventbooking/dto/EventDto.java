@@ -63,6 +63,14 @@ public class EventDto {
         @jakarta.validation.Valid
         @Size(max = 10, message = "An event can have at most 10 questions")
         private List<com.eventbooking.dto.RegistrationQuestion> questions;
+
+        /**
+         * Sub-events of a fest, each with its own seats and price. Leave out for a single event.
+         * On update, leaving it out keeps the current ones; [] removes them all (if none has bookings).
+         */
+        @jakarta.validation.Valid
+        @Size(max = 20, message = "An event can have at most 20 sub-events")
+        private List<SubEventDto.Request> subEvents;
     }
 
     @Getter
@@ -109,6 +117,14 @@ public class EventDto {
         @jakarta.validation.Valid
         @Size(max = 10, message = "An event can have at most 10 questions")
         private List<com.eventbooking.dto.RegistrationQuestion> questions;
+
+        /**
+         * Sub-events of a fest, each with its own seats and price. Leave out for a single event.
+         * On update, leaving it out keeps the current ones; [] removes them all (if none has bookings).
+         */
+        @jakarta.validation.Valid
+        @Size(max = 20, message = "An event can have at most 20 sub-events")
+        private List<SubEventDto.Request> subEvents;
     }
 
     @Getter
@@ -141,6 +157,8 @@ public class EventDto {
         private LocalDateTime registrationDeadline;
         /** True while new registrations are accepted (deadline not passed, event still upcoming). */
         private boolean registrationOpen;
+        /** The fest's sub-events, when it has them (filled in by EventService). */
+        private List<SubEventDto.Response> subEvents;
         private Long version;
         private LocalDateTime createdAt;
         private LocalDateTime updatedAt;

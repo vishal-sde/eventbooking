@@ -38,11 +38,13 @@ public class CheckInDto {
     }
 
     public record Attendee(String bookingRef, String name, String email, String phone, int seats,
-                           LocalDateTime bookedAt, LocalDateTime checkedInAt, java.util.Map<String, Object> answers) {
+                           LocalDateTime bookedAt, LocalDateTime checkedInAt, java.util.Map<String, Object> answers,
+                           String subEvents) {
         public static Attendee from(Booking booking) {
             return new Attendee(booking.getBookingRef(), booking.getUser().getName(), booking.getUser().getEmail(),
                     booking.getUser().getPhone(), booking.getSeatsBooked(), booking.getBookedAt(),
-                    booking.getCheckedInAt(), com.eventbooking.service.RegistrationForms.parseAnswers(booking.getAnswers()));
+                    booking.getCheckedInAt(), com.eventbooking.service.RegistrationForms.parseAnswers(booking.getAnswers()),
+                    booking.getSessionNames());
         }
     }
 

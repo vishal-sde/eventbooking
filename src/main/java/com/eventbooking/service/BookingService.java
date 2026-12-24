@@ -33,6 +33,7 @@ public class BookingService {
     private final EmailService emailService;
     private final TransactionTemplate tx;
     private final IdempotencyService idempotencyService;
+    private final SubEventService subEvents;
 
 
     public BookingDto.Response create(BookingDto.CreateRequest request) {
@@ -109,6 +110,8 @@ public class BookingService {
         // Check the registration form before any seat is reserved.
         String answers = RegistrationForms.answersJson(RegistrationForms.validateAnswers(
                 RegistrationForms.parse(event.getRegistrationQuestions()), request.getAnswers()));
+        // A fest with sub-events: which ones, and what they add to the price.
+        SubEventService.Selection chosen = subEvents.choose(event, request.getSubEventIds());
         if (event.isRequiresApproval()) {
             // Shortlisting: the application holds no seat. A seat is reserved only on approval.
             Booking application = bookingRepository.save(Booking.builder()
@@ -118,7 +121,9 @@ public class BookingService {
                     .totalAmount(BigDecimal.ZERO)
                     .status(BookingStatus.APPLIED)
                     .answers(answers)
+                    .sessionNames(chosen.names())
                     .build());
+            subEvents.link(application.getId(), chosen.ids());   // seats are taken on approval
             log.info("Application {} for event {}", application.getBookingRef(), event.getId());
             return BookingDto.Response.from(application);
         }
@@ -134,8 +139,13 @@ public class BookingService {
         if (event.getAvailableSeats() == 0) {
             event.setStatus(Status.SOLD_OUT);
         }
+        // All or nothing: if one chosen sub-event is full, this throws and the whole booking
+        // (including the fest seat above) rolls back.
+        subEvents.reserve(event.getId(), chosen.sessions(), request.getSeatsRequired());
 
-        BigDecimal total = event.getTicketPrice().multiply(BigDecimal.valueOf(request.getSeatsRequired()));
+        // Entry fee for the fest (often 0) plus the chosen sub-events, per seat.
+        BigDecimal total = event.getTicketPrice().add(chosen.pricePerSeat())
+                .multiply(BigDecimal.valueOf(request.getSeatsRequired()));
         // A free event is an RSVP: nothing to pay, so no hold and no expiry. Paid events keep the
         // short PENDING hold that the expiry job releases if payment never arrives.
         boolean free = total.signum() == 0;
@@ -146,10 +156,12 @@ public class BookingService {
                 .totalAmount(total)
                 .status(free ? BookingStatus.CONFIRMED : BookingStatus.PENDING)
                 .answers(answers)
+                .sessionNames(chosen.names())
                 .expiresAt(free ? null : LocalDateTime.now().plusMinutes(PAYMENT_HOLD_MINUTES))
                 .build();
 
         Booking saved = bookingRepository.save(booking);
+        subEvents.link(saved.getId(), chosen.ids());
         eventRepository.markSoldOutIfEmpty(event.getId(),now);
         log.info("Booking {} ({}) event: {} seats: {}", saved.getBookingRef(), saved.getStatus(),
                 event.getName(), request.getSeatsRequired());
@@ -196,6 +208,7 @@ public class BookingService {
                 throw new IllegalStateException("Booking is already cancelled");
             }
             eventRepository.releaseSeats(eventId,booking.getSeatsBooked(),now);
+            subEvents.releaseFor(booking.getId(), booking.getSeatsBooked());
             log.info("Booking cancelled: {} seats restored: {}",reference,booking.getSeatsBooked());
             return BookingDto.Response.from(bookingRepository.findByBookingRefWithDetails(reference).orElseThrow());
         }));

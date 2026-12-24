@@ -1,0 +1,29 @@
+# Packages a jar that was already built on this computer, so Docker downloads nothing
+# from Maven Central. Use it when the network inside Docker is unreliable:
+#   .\mvnw.cmd clean package -DskipTests
+#   docker build -f Dockerfile.local -t eventbooking-app .
+#   docker compose up -d
+# The normal Dockerfile (build inside Docker) stays the default for servers.
+# ---------- Runtime stage ----------
+FROM eclipse-temurin:21-jre AS runtime
+WORKDIR /app
+
+# Run as non-root
+RUN addgroup --system app && adduser --system --ingroup app app
+
+# HEALTHCHECK below needs wget — don't assume the base image has it
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends wget \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY target/*.jar app.jar
+RUN chown app:app app.jar
+USER app
+
+ENV SPRING_PROFILES_ACTIVE=prod
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD wget -qO- http://localhost:8080/actuator/health | grep -q '"status":"UP"' || exit 1
+
+ENTRYPOINT ["java", "-jar", "app.jar"]

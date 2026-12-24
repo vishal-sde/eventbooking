@@ -49,6 +49,9 @@ class EventServiceTest {
     @Mock
     private EmailService emailService;
 
+    @Mock
+    private SubEventService subEvents;
+
     @InjectMocks
     private EventService eventService;
 

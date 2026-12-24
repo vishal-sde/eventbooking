@@ -1,0 +1,3 @@
+# Used only with Dockerfile.local: everything except the built jar.
+*
+!target/*.jar

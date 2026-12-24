@@ -25,6 +25,7 @@ public class BookingExpiryJob {
     private final BookingRepository bookingRepository;
     private final EventRepository eventRepository;
     private final TransactionTemplate tx;
+    private final com.eventbooking.service.SubEventService subEvents;
 
 
     @Scheduled(fixedDelay = 60000)
@@ -54,7 +55,8 @@ public class BookingExpiryJob {
             return;
         }
         eventRepository.releaseSeats(booking.getEvent().getId(), booking.getSeatsBooked(),now);
+        subEvents.releaseFor(booking.getId(), booking.getSeatsBooked());
         log.info("Released expired booking {} — {} seat(s) restored",
                 booking.getBookingRef(), booking.getSeatsBooked());
     }
-}
+}

@@ -32,7 +32,24 @@ function whenLabel(value) {
     const date = new Date(value);
     return `${shortDay.format(date)} · ${shortTime.format(date).toUpperCase()}`;
 }
-function priceLabel(event) { return Number(event.ticketPrice) === 0 ? "Free" : money.format(event.ticketPrice); }
+/** The cheapest way in: the entry fee, plus the cheapest sub-event for a fest. */
+function lowestPrice(event) {
+    const base = Number(event.ticketPrice || 0);
+    const subs = event.subEvents || [];
+    return subs.length ? base + Math.min(...subs.map(s => Number(s.price || 0))) : base;
+}
+
+/** "Free", "₹299", or for a fest with sub-events "From ₹150" (entry fee + cheapest sub-event). */
+function priceLabel(event) {
+    const base = Number(event.ticketPrice || 0);
+    const subs = event.subEvents || [];
+    if (!subs.length) return base === 0 ? "Free" : money.format(base);
+    const prices = subs.map(s => base + Number(s.price || 0));
+    const low = Math.min(...prices), high = Math.max(...prices);
+    if (high === 0) return "Free";
+    if (low === high) return money.format(low);
+    return low === 0 ? `Free–${money.format(high)}` : `From ${money.format(low)}`;
+}
 function categoryName(category) {
     const c = category || "OTHER";
     return c.charAt(0) + c.slice(1).toLowerCase();
@@ -99,7 +116,7 @@ function matchesQuickFilters(event) {
         const mondayAfter = new Date(saturday); mondayAfter.setDate(saturday.getDate() + 2);
         if (date < saturday || date >= mondayAfter) return false;
     }
-    if (quickFilters.has("free") && Number(event.ticketPrice) !== 0) return false;
+    if (quickFilters.has("free") && lowestPrice(event) !== 0) return false;
     if (quickFilters.has("open") && !registrationState(event).open) return false;
     return true;
 }
@@ -274,28 +291,15 @@ const sound = (() => {
 // ---- City ---------------------------------------------------------------------------------------
 // Approximate centres of Indian cities. "Detect my city" compares the phone's position with these
 // on the device; the position is never sent to the server.
-const CITY_TABLE = [
-    ["Mumbai", 19.076, 72.878], ["Thane", 19.218, 72.978], ["Navi Mumbai", 19.033, 73.03], ["Delhi", 28.614, 77.209],
-    ["Noida", 28.536, 77.391], ["Gurugram", 28.46, 77.027], ["Ghaziabad", 28.669, 77.454], ["Faridabad", 28.409, 77.318],
-    ["Bengaluru", 12.972, 77.595], ["Hyderabad", 17.385, 78.487], ["Chennai", 13.083, 80.271], ["Kolkata", 22.573, 88.364],
-    ["Pune", 18.52, 73.857], ["Ahmedabad", 23.023, 72.571], ["Surat", 21.17, 72.831], ["Vadodara", 22.307, 73.181],
-    ["Rajkot", 22.304, 70.802], ["Jaipur", 26.912, 75.787], ["Jodhpur", 26.239, 73.024], ["Udaipur", 24.585, 73.713],
-    ["Lucknow", 26.847, 80.946], ["Kanpur", 26.45, 80.332], ["Varanasi", 25.318, 82.974], ["Agra", 27.177, 78.008],
-    ["Nagpur", 21.146, 79.088], ["Nashik", 19.998, 73.79], ["Aurangabad", 19.876, 75.343], ["Indore", 22.72, 75.858],
-    ["Bhopal", 23.26, 77.413], ["Raipur", 21.251, 81.63], ["Patna", 25.594, 85.138], ["Ranchi", 23.344, 85.31],
-    ["Bhubaneswar", 20.296, 85.825], ["Visakhapatnam", 17.687, 83.219], ["Vijayawada", 16.506, 80.648],
-    ["Guntur", 16.307, 80.437], ["Warangal", 17.969, 79.594], ["Tirupati", 13.629, 79.419], ["Vellore", 12.917, 79.133],
-    ["Puducherry", 11.942, 79.808], ["Coimbatore", 11.017, 76.956], ["Madurai", 9.925, 78.12], ["Tiruchirappalli", 10.791, 78.705],
-    ["Salem", 11.664, 78.146], ["Kochi", 9.931, 76.267], ["Thiruvananthapuram", 8.524, 76.937], ["Kozhikode", 11.259, 75.78],
-    ["Mysuru", 12.296, 76.639], ["Mangaluru", 12.914, 74.856], ["Hubballi", 15.365, 75.124], ["Belagavi", 15.85, 74.498],
-    ["Goa", 15.491, 73.828], ["Chandigarh", 30.733, 76.779], ["Ludhiana", 30.901, 75.857], ["Amritsar", 31.634, 74.872],
-    ["Dehradun", 30.317, 78.032], ["Srinagar", 34.084, 74.797], ["Guwahati", 26.145, 91.736]
-];
+// Every city the picker offers, from js/cities.js: [name, state, lat, lng].
+const INDIA_CITIES = window.INDIA_CITIES || [];
+const CITY_TABLE = INDIA_CITIES.map(([name, , lat, lng]) => [name, lat, lng]);
+const CITY_STATE = new Map(INDIA_CITIES.map(([name, st]) => [name.toLowerCase(), st]));
 const CITY_ALIASES = {
     bangalore: "bengaluru", bombay: "mumbai", madras: "chennai", calcutta: "kolkata", gurgaon: "gurugram",
     "new delhi": "delhi", mysore: "mysuru", mangalore: "mangaluru", trivandrum: "thiruvananthapuram", cochin: "kochi",
     ernakulam: "kochi", vizag: "visakhapatnam", baroda: "vadodara", panaji: "goa", pondicherry: "puducherry",
-    trichy: "tiruchirappalli", calicut: "kozhikode", hubli: "hubballi", belgaum: "belagavi", "greater noida": "noida"
+    trichy: "tiruchirappalli", calicut: "kozhikode", hubli: "hubballi", belgaum: "belagavi"
 };
 const NEARBY_KM = 60;
 const cityPicker = { list: null, loadedAt: 0 };
@@ -348,15 +352,37 @@ function fillCityOptions() {
     $("#cityOptions").innerHTML = [...names.values()].sort().map(n => `<option value="${escapeHtml(n)}">`).join("");
 }
 
+/**
+ * Every Indian city in the list, not only those with events: cities that have events come
+ * first with their count, then the rest A to Z. Search matches the city or the state.
+ */
 function renderCityList() {
-    const query = cityKey($("#citySearch").value);
+    const raw = $("#citySearch").value.trim().toLowerCase();
+    const query = cityKey(raw);
     const current = cityKey($("#cityFilter").value);
-    const cities = (cityPicker.list || []).filter(c => !query || cityKey(c.name).includes(query));
+    const counts = new Map((cityPicker.list || []).map(c => [cityKey(c.name), c]));
+    const all = new Map(CITY_TABLE.map(([name]) => [cityKey(name), name]));
+    counts.forEach((c, key) => { if (!all.has(key)) all.set(key, c.name); });   // a city we don't list yet
+    const matches = (key, name) => !raw || key.includes(query) || name.toLowerCase().includes(raw)
+        || (CITY_STATE.get(name.toLowerCase()) || "").toLowerCase().includes(raw);
     const row = (name, label, meta) => `<button type="button" role="option" class="city-option ${cityKey(name) === current ? "active" : ""}"
-        aria-selected="${cityKey(name) === current}" data-city="${escapeHtml(name)}"><span>${escapeHtml(label)}</span><small>${meta}</small></button>`;
-    $("#cityList").innerHTML = (query ? "" : row("", "All cities", "Everything")) +
-        (cities.length ? cities.map(c => row(c.name, c.name, `${c.events} event${c.events === 1 ? "" : "s"}`)).join("")
-            : `<p class="empty-hint">${query ? "No events in a city by that name yet." : "No upcoming events yet."}</p>`);
+        aria-selected="${cityKey(name) === current}" data-city="${escapeHtml(name)}"><span>${escapeHtml(label)}</span><small>${escapeHtml(meta)}</small></button>`;
+    const withEvents = [...all].filter(([key, name]) => counts.has(key) && matches(key, name))
+        .sort((a, b) => counts.get(b[0]).events - counts.get(a[0]).events || a[1].localeCompare(b[1]));
+    const others = [...all].filter(([key, name]) => !counts.has(key) && matches(key, name))
+        .sort((a, b) => a[1].localeCompare(b[1]));
+    const eventRow = ([key, name]) => {
+        const n = counts.get(key).events;
+        return row(name, name, `${n} event${n === 1 ? "" : "s"}`);
+    };
+    const html = [
+        raw ? "" : row("", "All cities", "Everything"),
+        withEvents.length ? `<p class="city-group">${raw ? "With events" : "Cities with events"}</p>` + withEvents.map(eventRow).join("") : "",
+        others.length ? `<p class="city-group">${withEvents.length ? "Other cities" : "Cities"}</p>`
+            + others.map(([, name]) => row(name, name, CITY_STATE.get(name.toLowerCase()) || "")).join("") : ""
+    ].join("");
+    $("#cityList").innerHTML = withEvents.length || others.length || !raw ? html
+        : `<p class="empty-hint">No city called "${escapeHtml($("#citySearch").value.trim())}" in our list yet.</p>`;
 }
 
 async function openCityPicker() {
@@ -388,17 +414,18 @@ function detectCity() {
                 const km = distanceKm(latitude, longitude, at[0], at[1]);
                 if (km <= NEARBY_KM && (!best || km < best.km)) best = { name: city.name, km };
             }
+            const [near] = CITY_TABLE.map(([name, lat, lng]) => [name, distanceKm(latitude, longitude, lat, lng)])
+                .sort((a, b) => a[1] - b[1]);
             if (best) {
                 sound.play("success");
                 toast(`Showing events in ${best.name}`);
                 chooseCity(best.name);
+            } else if (near && near[1] <= NEARBY_KM) {
+                // Your city, even before it has events: the empty list says so and stays filtered.
+                toast(`You're in ${near[0]}. No events there yet.`);
+                chooseCity(near[0]);
             } else {
-                const [near] = CITY_TABLE.map(([name, lat, lng]) => [name, distanceKm(latitude, longitude, lat, lng)])
-                    .sort((a, b) => a[1] - b[1]);
-                toast(near && near[1] <= NEARBY_KM
-                    ? `No events near ${near[0]} yet. Showing all cities.`
-                    : "No events near you yet. Showing all cities.", "error");
-                chooseCity("");
+                toast("We couldn't match your location to a city. Pick one from the list.", "error");
             }
         } catch (error) { toast(error.message, "error"); }
         finally { done(); }
@@ -855,6 +882,8 @@ function openTicket(bookingRef) {
     $("#ticketVenue").textContent = [event.venue, event.city].filter(Boolean).join(", ") || "—";
     $("#ticketDate").textContent = event.eventDate ? dateTime.format(new Date(event.eventDate)) : "—";
     $("#ticketSeats").textContent = booking.seatsBooked;
+    $("#ticketSubEventsRow").classList.toggle("hidden", !booking.subEvents);
+    $("#ticketSubEvents").textContent = booking.subEvents || "";
 
     renderTicketQr(booking);
     if (event.eventDate) {
@@ -924,8 +953,22 @@ async function openEventDetails(eventId, { fromLink = false } = {}) {
     $("#detailsSeats").textContent = note.text;
     $("#detailsSeatsNote").textContent = `${event.totalSeats} spots in total`;
     $("#detailsDescription").textContent = event.description || "The organizer hasn't added a description yet.";
+    const subs = event.subEvents || [];
+    $("#detailsSubEvents").classList.toggle("hidden", !subs.length);
+    $("#detailsSubEventList").innerHTML = subs.map(s => {
+        const full = s.availableSeats <= 0;
+        const price = Number(event.ticketPrice || 0) + Number(s.price || 0);
+        return `<div class="sub-event-line ${full ? "is-full" : ""}">
+            <div><strong>${escapeHtml(s.name)}</strong>${s.startsAt ? `<small>${dateTime.format(new Date(s.startsAt))}</small>` : ""}${s.description ? `<small>${escapeHtml(s.description)}</small>` : ""}</div>
+            <div class="sub-event-side"><b>${price === 0 ? "Free" : money.format(price)}</b><small class="${!full && s.availableSeats <= 10 ? "hot" : ""}">${full ? "Full" : s.availableSeats <= 10 ? `${s.availableSeats} left` : `${s.availableSeats} seats`}</small></div>
+        </div>`;
+    }).join("");
     $("#detailsPrice").textContent = priceLabel(event);
-    $("#detailsPriceNote").textContent = event.requiresApproval ? "Organizer approves each registration" : Number(event.ticketPrice) === 0 ? "No payment needed" : "per ticket";
+    $("#detailsPriceNote").textContent = event.requiresApproval ? "Organizer approves each registration"
+        : (event.subEvents || []).length ? (priceLabel(event) === "Free" ? "No payment needed"
+            : Number(event.ticketPrice) > 0 ? `${money.format(event.ticketPrice)} entry, plus what you pick`
+            : "Pay only for what you pick")
+        : Number(event.ticketPrice) === 0 ? "No payment needed" : "per ticket";
     $("#detailsPolicy").textContent = event.cancellationPolicy || "";
     const bookBtn = $("#detailsBookButton");
     bookBtn.disabled = !bookable;
@@ -999,14 +1042,43 @@ function beginBooking(eventId) {
     $("#bookingEventMeta").textContent = `${whenLabel(event.eventDate)} · ${event.venue}`;
     renderBookingQuestions(event.questions || []);
     form.dataset.questions = JSON.stringify(event.questions || []);
+    renderSubEventPicker(event);
     updateBookingTotal();
     openModal("bookingModal");
 }
 
+/** A fest: one checkbox per sub-event, with its time, price and seats left. Full ones can't be ticked. */
+function renderSubEventPicker(event) {
+    const subs = event.subEvents || [];
+    $("#bookingSubEvents").classList.toggle("hidden", !subs.length);
+    $("#bookingSubEventList").innerHTML = subs.map(s => {
+        const full = s.availableSeats <= 0;
+        const price = Number(s.price) === 0 ? "Free" : money.format(s.price);
+        const seats = full ? "Full" : s.availableSeats <= 10 ? `${s.availableSeats} left` : `${s.availableSeats} seats`;
+        return `<label class="sub-event-option ${full ? "is-full" : ""}">
+            <input type="checkbox" name="subEvent" value="${s.id}" data-price="${Number(s.price)}" ${full ? "disabled" : ""}>
+            <span class="sub-event-text"><strong>${escapeHtml(s.name)}</strong>${s.startsAt ? `<small>${dateTime.format(new Date(s.startsAt))}</small>` : ""}${s.description ? `<small>${escapeHtml(s.description)}</small>` : ""}</span>
+            <span class="sub-event-side"><b>${price}</b><small class="${!full && s.availableSeats <= 10 ? "hot" : ""}">${seats}</small></span>
+        </label>`;
+    }).join("");
+}
+
+function chosenSubEvents(form) {
+    return Array.from(form.querySelectorAll('input[name="subEvent"]:checked'));
+}
+
 function updateBookingTotal() {
     const form = $("#bookingForm");
-    const total = Number(form.dataset.price || 0) * Number(form.elements.seatsRequired.value || 0);
+    const perSeat = Number(form.dataset.price || 0)
+        + chosenSubEvents(form).reduce((sum, box) => sum + Number(box.dataset.price || 0), 0);
+    const total = perSeat * Number(form.elements.seatsRequired.value || 0);
     $("#bookingTotal").textContent = total === 0 ? "Free" : money.format(total);
+    const event = findEvent(Number(form.elements.eventId.value));
+    if (event && (event.subEvents || []).length && !event.requiresApproval) {
+        const submit = form.querySelector('button[type="submit"]');
+        submit.textContent = submit.dataset.label = !chosenSubEvents(form).length ? "Choose an event"
+            : total === 0 ? "RSVP - it's free" : "Hold seats";
+    }
 }
 
 async function loadBookings() {
@@ -1160,6 +1232,7 @@ function bookingCard(booking) {
             <div class="booking-tags"><span class="status ${bookingStatusClass(booking.status)}">${bookingStatusLabels[booking.status] || booking.status}</span>${attended}</div>
             <h3>${escapeHtml(booking.eventName)}</h3>
             ${when ? `<p class="booking-when">${when}${booking.eventVenue ? " · " + escapeHtml(booking.eventVenue) : ""}</p>` : ""}
+            ${booking.subEvents ? `<p class="booking-subevents">${escapeHtml(booking.subEvents)}</p>` : ""}
             <p class="booking-meta">${booking.seatsBooked} seat${booking.seatsBooked === 1 ? "" : "s"} · <b>${price}</b> · Ref ${ref}</p>
             ${expiryNote}
         </div>
@@ -1268,6 +1341,7 @@ function editEvent(id) {
     form.elements.imageUrl.value = event.imageUrl || "";
     form.elements.description.value = event.description || "";
     renderQuestionBuilder(event.questions || []);
+    renderSubEventBuilder(event.subEvents || []);
     form.elements.requiresApproval.checked = Boolean(event.requiresApproval);
     form.elements.registrationDeadline.value = event.registrationDeadline ? event.registrationDeadline.slice(0, 16) : "";
     syncApprovalAvailability();
@@ -1287,6 +1361,7 @@ function resetEventForm() {
     form.elements.ticketPrice.value = 0;
     showPosterPreview("");
     renderQuestionBuilder([]);
+    renderSubEventBuilder([]);
     syncApprovalAvailability();
     $("#eventFormTitle").textContent = "Create an event";
     const submitLabel = state.user?.role === "ORGANIZER" ? "Submit for review" : "Publish event";
@@ -1513,10 +1588,14 @@ $("#bookingForm").addEventListener("submit", async event => {
         const eventId = Number(form.elements.eventId.value);
         const seats = Number(form.elements.seatsRequired.value);
         const answers = collectBookingAnswers(form);
+        const subEventIds = chosenSubEvents(form).map(box => Number(box.value));
+        if (!$("#bookingSubEvents").classList.contains("hidden") && !subEventIds.length) {
+            throw new Error("Choose at least one event to register for");
+        }
         const booking = await api("/api/bookings", {
             method: "POST",
-            headers: { "Idempotency-Key": idempotencyKeyFor(eventId, seats, answers) },
-            body: JSON.stringify({ userId: state.user.id, eventId, seatsRequired: seats, answers })
+            headers: { "Idempotency-Key": idempotencyKeyFor(eventId, seats, { answers, subEventIds }) },
+            body: JSON.stringify({ userId: state.user.id, eventId, seatsRequired: seats, answers, subEventIds })
         });
         bookingAttempt = null;
         closeModals();
@@ -1585,6 +1664,7 @@ $("#eventForm").addEventListener("submit", async event => {
         ticketPrice: Number(raw.ticketPrice), category: raw.category || null,
         imageUrl: raw.imageUrl || null, description: raw.description || null,
         questions: collectQuestions(),
+        subEvents: collectSubEvents(),
         requiresApproval: form.elements.requiresApproval.checked && Number(raw.ticketPrice) === 0,
         registrationDeadline: raw.registrationDeadline || null
     };
@@ -1620,6 +1700,7 @@ $("#detailsBookButton").addEventListener("click", () => {
     beginBooking(state.viewingEventId);
 });
 $("#bookingForm").elements.seatsRequired.addEventListener("input", updateBookingTotal);
+$("#bookingSubEventList").addEventListener("change", updateBookingTotal);
 $("#logoutButton").addEventListener("click", () => logout());
 $("#cancelEdit").addEventListener("click", resetEventForm);
 // Volunteers have nothing behind the scanner to go back to, so Escape does nothing for them.
@@ -1746,6 +1827,10 @@ async function openCheckIn(eventId) {
     if (!event) return;
     scanner.eventId = event.id;
     scanner.doorToken = null;
+    // A fest: the attendee list can be one sub-event's participants (for that competition's desk).
+    const subs = event.subEvents || [];
+    $("#checkInCsvScope").classList.toggle("hidden", !subs.length);
+    $("#checkInCsvScope").innerHTML = `<option value="">Everyone</option>` + subs.map(sub => `<option value="${sub.id}">${escapeHtml(sub.name)}</option>`).join("");
     $("#checkInModal").classList.remove("volunteer-mode", "volunteer-dead");
     $("#checkInVolunteerNote").textContent = "";
     $("#checkInEventName").textContent = event.name;
@@ -1872,7 +1957,8 @@ $("#checkInSearch").addEventListener("input", renderAttendees);
 $("#checkInCsv").addEventListener("click", async () => {
     if (!scanner.eventId) return;
     try {
-        const response = await fetch(`/api/organizer/events/${scanner.eventId}/attendees.csv`, {
+        const scope = $("#checkInCsvScope").value;
+        const response = await fetch(`/api/organizer/events/${scanner.eventId}/attendees.csv${scope ? `?subEvent=${encodeURIComponent(scope)}` : ""}`, {
             headers: { Authorization: `Bearer ${state.token}` }
         });
         if (!response.ok) throw new Error(`Download failed (${response.status})`);
@@ -1880,7 +1966,8 @@ $("#checkInCsv").addEventListener("click", async () => {
         const event = state.managedEvents.find(e => e.id === scanner.eventId);
         const link = document.createElement("a");
         link.href = URL.createObjectURL(blob);
-        link.download = `${slugify(event?.name || "event")}-attendees.csv`;
+        const part = scope ? (event?.subEvents || []).find(s => String(s.id) === scope)?.name : "";
+        link.download = `${slugify(event?.name || "event")}${part ? "-" + slugify(part) : ""}-attendees.csv`;
         document.body.appendChild(link);
         link.click();
         link.remove();
@@ -2359,6 +2446,63 @@ function collectQuestions() {
         .filter(question => question.label);
 }
 
+// ---- Organizer: sub-events of a fest ---------------------------------------------------------
+const MAX_SUB_EVENTS = 20;
+
+function subEventRow(sub = {}) {
+    const row = document.createElement("div");
+    row.className = "question-row sub-event-row";
+    if (sub.id) row.dataset.id = sub.id;
+    const booked = sub.id ? sub.totalSeats - sub.availableSeats : 0;
+    row.innerHTML = `
+        <input class="se-name" maxlength="120" placeholder="Name, e.g. Paper presentation" value="${escapeHtml(sub.name || "")}" aria-label="Sub-event name">
+        <div class="form-row se-numbers">
+            <label>Price (₹)<input class="se-price" type="number" min="0" step="0.01" value="${sub.price ?? 0}"></label>
+            <label>Seats<input class="se-seats" type="number" min="${Math.max(1, booked)}" max="10000" value="${sub.totalSeats ?? 50}"></label>
+            <label>Starts <span class="optional">(optional)</span><input class="se-start" type="datetime-local" value="${sub.startsAt ? sub.startsAt.slice(0, 16) : ""}"></label>
+        </div>
+        <input class="se-description" maxlength="500" placeholder="One line about it (optional)" value="${escapeHtml(sub.description || "")}" aria-label="Sub-event description">
+        <div class="question-foot">
+            <small class="field-hint">${booked ? `${booked} registered, so it can't be removed` : ""}</small>
+            <button type="button" class="text-button q-remove" ${booked ? "disabled" : ""}>Remove</button>
+        </div>`;
+    row.querySelector(".q-remove").addEventListener("click", () => { row.remove(); syncAddSubEvent(); syncApprovalAvailability(); });
+    row.querySelector(".se-price").addEventListener("input", syncApprovalAvailability);
+    return row;
+}
+
+function syncAddSubEvent() {
+    $("#addSubEvent").disabled = $("#subEventList").children.length >= MAX_SUB_EVENTS;
+}
+
+function renderSubEventBuilder(subs) {
+    const list = $("#subEventList");
+    list.innerHTML = "";
+    subs.forEach(sub => list.appendChild(subEventRow(sub)));
+    syncAddSubEvent();
+}
+
+function collectSubEvents() {
+    return Array.from($("#subEventList").children)
+        .map(row => ({
+            id: row.dataset.id ? Number(row.dataset.id) : null,
+            name: row.querySelector(".se-name").value.trim(),
+            description: row.querySelector(".se-description").value.trim() || null,
+            price: Number(row.querySelector(".se-price").value || 0),
+            totalSeats: Number(row.querySelector(".se-seats").value || 0),
+            startsAt: row.querySelector(".se-start").value || null
+        }))
+        .filter(sub => sub.name);
+}
+
+$("#addSubEvent").addEventListener("click", () => {
+    if ($("#subEventList").children.length >= MAX_SUB_EVENTS) return;
+    const row = subEventRow();
+    $("#subEventList").appendChild(row);
+    row.querySelector(".se-name").focus();
+    syncAddSubEvent();
+});
+
 $("#addQuestion").addEventListener("click", () => {
     if ($("#questionList").children.length >= MAX_QUESTIONS) return;
     const row = questionRow();
@@ -2401,7 +2545,8 @@ function collectBookingAnswers(form) {
 // ---- Approval mode: event form switch -----------------------------------------------------------
 function syncApprovalAvailability() {
     const form = $("#eventForm");
-    const paid = Number(form.elements.ticketPrice.value) > 0;
+    const paid = Number(form.elements.ticketPrice.value) > 0
+        || Array.from($$("#subEventList .se-price")).some(input => Number(input.value) > 0);
     form.elements.requiresApproval.disabled = paid;
     if (paid) form.elements.requiresApproval.checked = false;
     $("#requiresApprovalHint").textContent = paid
@@ -2450,6 +2595,7 @@ function renderRegistrations() {
             ${waitingTab ? `<input type="checkbox" class="reg-pick" value="${escapeHtml(r.bookingRef)}" aria-label="Select ${escapeHtml(r.name)}">` : ""}
             <div class="reg-body">
                 <strong>${escapeHtml(r.name)}</strong> <small>${r.seats} seat${r.seats === 1 ? "" : "s"}</small>
+                ${r.subEvents ? `<p class="reg-subevents">${escapeHtml(r.subEvents)}</p>` : ""}
                 <p>${escapeHtml(r.email)}${r.phone ? ` · <a href="tel:${escapeHtml(r.phone)}">${escapeHtml(r.phone)}</a>` : ""} · ${dateTime.format(new Date(r.registeredAt))}</p>
                 ${answers ? `<div class="reg-answers">${answers}</div>` : ""}
             </div>

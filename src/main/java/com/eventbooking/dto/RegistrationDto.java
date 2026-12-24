@@ -15,11 +15,12 @@ import java.util.Map;
 public class RegistrationDto {
 
     public record Registration(String bookingRef, String name, String email, String phone, int seats,
-                               BookingStatus status, LocalDateTime registeredAt, Map<String, Object> answers) {
+                               BookingStatus status, LocalDateTime registeredAt, Map<String, Object> answers,
+                               String subEvents) {
         public static Registration from(Booking b) {
             return new Registration(b.getBookingRef(), b.getUser().getName(), b.getUser().getEmail(),
                     b.getUser().getPhone(), b.getSeatsBooked(), b.getStatus(), b.getBookedAt(),
-                    RegistrationForms.parseAnswers(b.getAnswers()));
+                    RegistrationForms.parseAnswers(b.getAnswers()), b.getSessionNames());
         }
     }
 

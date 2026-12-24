@@ -2472,3 +2472,50 @@ input:focus,select:focus,textarea:focus{border-color:var(--ballpoint);box-shadow
 .admin-event h4{font-size:19px}
 .eyebrow,.seats-table th,.details-grid span{text-transform:none;letter-spacing:0}
 .seats-table th{font-weight:600;color:var(--muted);font-size:13px}
+/* City picker: a group name above cities with events, and above the rest. */
+.city-group{margin:12px 14px 2px;font-family:var(--display);font-stretch:75%;font-weight:700;font-size:16px;color:var(--muted)}
+.city-option.active{background:var(--highlighter)}
+.city-list{max-height:52vh}
+.modal-card h2{font-family:var(--display);font-stretch:75%;font-weight:700}
+.city-option{align-items:baseline;padding:11px 14px;min-height:0;line-height:1.3}
+.city-option span{font-weight:600}
+.city-option small{font-size:14px}
+.city-option{align-items:center}
+.city-option span,.city-option small{margin:0;line-height:1.3}
+
+/* ---- Sub-events of a fest ---- */
+.sub-event-picker{border:0;margin:6px 0 4px;padding:0;display:grid;gap:8px}
+.sub-event-picker legend{font-weight:600;font-size:15px;margin-bottom:6px}
+.sub-event-option{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--rule-strong);border-radius:12px;cursor:pointer;background:var(--paper)}
+.sub-event-option input{width:20px;height:20px;accent-color:var(--ballpoint);margin:0}
+.sub-event-option:has(input:checked){border-color:var(--ballpoint);background:var(--ballpoint-wash)}
+.sub-event-option.is-full{opacity:.55;cursor:not-allowed}
+.sub-event-text{display:grid;gap:2px;min-width:0}
+.sub-event-text strong{font-weight:600}
+.sub-event-text small,.sub-event-line small{color:var(--muted);font-size:13px;display:block}
+.sub-event-side{display:grid;justify-items:end;gap:2px;text-align:right;font-variant-numeric:tabular-nums}
+.sub-event-side small{font-size:13px;color:var(--muted)}
+.sub-event-side small.hot{background:var(--highlighter);color:var(--ink);padding:0 6px;border-radius:4px;font-weight:600}
+.details-subevents{margin:6px 0 18px}
+.sub-event-line{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.sub-event-line:last-child{border-bottom:0}
+.sub-event-line strong{font-weight:600}
+.sub-event-line.is-full{color:var(--muted)}
+.booking-subevents,.reg-subevents{margin:2px 0 0;font-size:14px;font-weight:600;color:var(--ballpoint)}
+.sub-event-row .se-numbers{grid-template-columns:1fr 1fr 1.6fr}
+.sub-event-row .se-numbers label{font-size:13px}
+#checkInCsvScope{margin-left:6px;padding:4px 8px;border-radius:8px;font-size:14px}
+@media (max-width:620px){.sub-event-row .se-numbers{grid-template-columns:1fr 1fr}.sub-event-row .se-numbers label:last-child{grid-column:1/-1}}
+.sub-event-option,.sub-event-line,.sub-event-text,.sub-event-text small,.sub-event-line small{text-align:left}
+.sub-event-text small,.sub-event-line small{justify-self:start;margin:0;font-weight:400}
+.sub-event-option .sub-event-text strong{font-size:16px}
+.sub-event-line > div:first-child{display:grid;gap:2px;min-width:0}
+#bookingSubEventList{display:grid;gap:8px}
+/* Old palette leftovers: text links and focus rings in ballpoint blue. */
+.text-button{color:var(--ballpoint)}
+.text-button.danger-link,.danger-link{color:var(--margin-red)}
+.text-button:disabled{color:var(--faint)}
+.event-form input:focus,.event-form select:focus,.event-form textarea:focus,
+.modal-card input:focus,.modal-card select:focus,.modal-card textarea:focus{border-color:var(--ballpoint);box-shadow:0 0 0 3px var(--ballpoint-wash);outline:none}
+label .optional{display:inline;font-weight:400;color:var(--muted);margin-left:4px}
+.sub-event-row{gap:10px}

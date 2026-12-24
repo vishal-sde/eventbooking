@@ -28,6 +28,7 @@ class CheckInServiceTest {
 
     @Mock private EventRepository eventRepository;
     @Mock private BookingRepository bookingRepository;
+    @Mock private SubEventService subEvents;
 
     private final TicketTokenService tokens =
             new TicketTokenService("", "test-secret-test-secret-test-secret-32chars");
@@ -37,7 +38,7 @@ class CheckInServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CheckInService(eventRepository, bookingRepository, tokens);
+        service = new CheckInService(eventRepository, bookingRepository, tokens, subEvents);
         event = Event.builder().id(5L).name("Fest").venue("Ground")
                 .eventDate(LocalDateTime.now().plusHours(2)).totalSeats(100).availableSeats(50)
                 .ticketPrice(BigDecimal.ZERO).status(Status.UPCOMING)

@@ -33,6 +33,7 @@ public class EventService {
     private final PayoutProfileService payoutProfiles;
     private final EventRefundService eventRefunds;
     private final EmailService emailService;
+    private final SubEventService subEvents;
 
     /** Max events an organizer may have waiting for review at once (spam guard). */
     static final int MAX_PENDING_PER_ORGANIZER = 10;
@@ -40,7 +41,9 @@ public class EventService {
     @Transactional
     public EventDto.Response create(EventDto.CreateRequest request, Actor actor) {
         requireIdentified(actor);
-        payoutProfiles.requireCanSellTickets(actor, request.getTicketPrice());
+        BigDecimal subEventMax = SubEventService.maxPrice(request.getSubEvents());
+        // Paid sub-events sell tickets too, so they need verified payout details like a paid event.
+        payoutProfiles.requireCanSellTickets(actor, request.getTicketPrice().max(subEventMax));
         if (!actor.admin() && actor.userId() != null
                 && eventRepository.countByOrganizerIdAndApprovalStatus(actor.userId(), ApprovalStatus.PENDING)
                 >= MAX_PENDING_PER_ORGANIZER) {
@@ -65,8 +68,27 @@ public class EventService {
                 .requiresApproval(Boolean.TRUE.equals(request.getRequiresApproval()))
                 .registrationDeadline(request.getRegistrationDeadline())
                 .build();
-        checkRegistrationRules(event);
-        return EventDto.Response.from(eventRepository.save(event));
+        checkRegistrationRules(event, subEventMax);
+        Event saved = eventRepository.save(event);
+        subEvents.save(saved, request.getSubEvents(), LocalDateTime.now());
+        return withSubEvents(EventDto.Response.from(saved));
+    }
+
+    /** Adds each event's sub-events to its response (one query for the whole list). */
+    private List<EventDto.Response> withSubEvents(List<EventDto.Response> responses) {
+        java.util.Map<Long, List<com.eventbooking.dto.SubEventDto.Response>> byEvent =
+                subEvents.responsesFor(responses.stream().map(EventDto.Response::getId).toList());
+        responses.forEach(r -> r.setSubEvents(byEvent.getOrDefault(r.getId(), List.of())));
+        return responses;
+    }
+
+    private EventDto.Response withSubEvents(EventDto.Response response) {
+        withSubEvents(List.of(response));
+        return response;
+    }
+
+    private static BigDecimal orZero(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     /** Public view: unapproved events are visible only to their owner and to admins. */
@@ -76,7 +98,7 @@ public class EventService {
         if (event.getApprovalStatus() != ApprovalStatus.APPROVED && !canManage(viewer, event)) {
             throw new ResourceNotFoundException("Event not found: " + id);
         }
-        EventDto.Response response = EventDto.Response.from(event);
+        EventDto.Response response = withSubEvents(EventDto.Response.from(event));
         hostNames.fill(response);
         return response;
     }
@@ -122,6 +144,7 @@ public class EventService {
         Page<EventDto.Response> results = eventRepository
                 .search(search, status, minSeats, category, cityFilter, minPrice, maxPrice, dateFrom, pageable)
                 .map(EventDto.Response::from);
+        withSubEvents(results.getContent());
         hostNames.fill(results.getContent());
 
         return PagedResponse.from(results);
@@ -139,13 +162,17 @@ public class EventService {
         String oldImage = event.getImageUrl();
         java.time.LocalDateTime oldDate = event.getEventDate();
         String oldWhere = where(event);
+        String oldSubEvents = subEvents.contentSignature(id);
+        BigDecimal oldSubEventMax = orZero(subEvents.maxPrice(id));
+        BigDecimal newSubEventMax = request.getSubEvents() != null
+                ? SubEventService.maxPrice(request.getSubEvents()) : oldSubEventMax;
         event.setName(request.getName().trim());
         event.setVenue(request.getVenue().trim());
         event.setCity(request.getCity() != null ? request.getCity().trim() : null);
         event.setEventDate(request.getEventDate());
-        // Turning a free event paid needs verified payout details, like creating a paid one.
-        if (event.getTicketPrice() == null || event.getTicketPrice().signum() <= 0) {
-            payoutProfiles.requireCanSellTickets(actor, request.getTicketPrice());
+        // Turning a free event paid (entry fee or a sub-event) needs verified payout details.
+        if (orZero(event.getTicketPrice()).max(oldSubEventMax).signum() <= 0) {
+            payoutProfiles.requireCanSellTickets(actor, request.getTicketPrice().max(newSubEventMax));
         }
         event.setTicketPrice(request.getTicketPrice());
         if (request.getCategory() != null) {
@@ -160,7 +187,8 @@ public class EventService {
             event.setRequiresApproval(request.getRequiresApproval());
         }
         event.setRegistrationDeadline(request.getRegistrationDeadline());
-        checkRegistrationRules(event);
+        checkRegistrationRules(event, newSubEventMax);
+        subEvents.save(event, request.getSubEvents(), LocalDateTime.now());
         // An organizer fixing a rejected event is resubmitting it for review.
         if (!actor.admin() && event.getApprovalStatus() == ApprovalStatus.REJECTED) {
             event.setApprovalStatus(ApprovalStatus.PENDING);
@@ -173,7 +201,8 @@ public class EventService {
         boolean contentChanged = dateChanged || venueChanged
                 || !java.util.Objects.equals(oldName, event.getName())
                 || !java.util.Objects.equals(oldDescription, event.getDescription())
-                || !java.util.Objects.equals(oldImage, event.getImageUrl());
+                || !java.util.Objects.equals(oldImage, event.getImageUrl())
+                || !java.util.Objects.equals(oldSubEvents, subEvents.contentSignature(id));
         if (!actor.admin() && event.getApprovalStatus() == ApprovalStatus.APPROVED && contentChanged) {
             event.setApprovalStatus(ApprovalStatus.PENDING);
             log.info("Event {} edited by its organizer: back to review", id);
@@ -190,7 +219,7 @@ public class EventService {
             afterCommit(() -> people.forEach(p ->
                     emailService.sendEventChanged(p[0], p[1], name, p[2], oldDate, newDate, oldWhere, newWhere)));
         }
-        return EventDto.Response.from(saved);
+        return withSubEvents(EventDto.Response.from(saved));
     }
 
     @Transactional
@@ -215,6 +244,7 @@ public class EventService {
         Page<EventDto.Response> results = eventRepository
                 .findManaged(actor.userId(), null, managedPage(page, size))
                 .map(EventDto.Response::from);
+        withSubEvents(results.getContent());
         return PagedResponse.from(results);
     }
 
@@ -224,6 +254,7 @@ public class EventService {
         Page<EventDto.Response> results = eventRepository
                 .findManaged(null, approval, managedPage(page, size))
                 .map(EventDto.Response::from);
+        withSubEvents(results.getContent());
         return PagedResponse.from(results);
     }
 
@@ -267,8 +298,9 @@ public class EventService {
                 Sort.by("createdAt").descending());
     }
 
-    private static void checkRegistrationRules(Event event) {
-        if (event.isRequiresApproval() && event.getTicketPrice() != null && event.getTicketPrice().signum() > 0) {
+    private static void checkRegistrationRules(Event event, BigDecimal subEventMax) {
+        if (event.isRequiresApproval()
+                && (orZero(event.getTicketPrice()).signum() > 0 || orZero(subEventMax).signum() > 0)) {
             throw new IllegalArgumentException("Approving registrations is available for free events for now");
         }
         if (event.getRegistrationDeadline() != null && event.getEventDate() != null

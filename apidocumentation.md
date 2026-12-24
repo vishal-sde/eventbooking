@@ -468,3 +468,40 @@ Payouts are manual: the admin creates a payout (it claims all payable, unclaimed
 - **Door check-in by typed reference** returns "Admit N only if they are NAME (ask for ID)": references are not secret, only the QR code is signed.
 - **Headers**: every response sends a Content-Security-Policy (scripts only from this site, Google sign-in and Razorpay), `Referrer-Policy: strict-origin-when-cross-origin` and a `Permissions-Policy`.
 - `PAYMENTS_PROVIDER` now defaults to `disabled` everywhere; `fake` must be chosen explicitly.
+
+## Sub-events (fests and symposiums)
+
+An event can carry up to 20 sub-events: a paper presentation, a quiz, a workshop. Each one has its own price, seats and optional start time. The event's own `totalSeats` caps how many people can enter the fest; each sub-event caps its own room.
+
+### On `POST /api/events` and `PUT /api/events/{id}`
+
+```json
+"subEvents": [
+  { "name": "Paper presentation", "price": 150, "totalSeats": 60, "startsAt": "2027-02-14T10:00", "description": "Teams of up to 2" },
+  { "id": 82, "name": "Technical quiz", "price": 0, "totalSeats": 100 }
+]
+```
+
+- On update, leave `subEvents` out (or `null`) to keep them unchanged. Send the full list to replace them: items with an `id` are edited, items without one are added, and missing ones are removed.
+- You can't remove a sub-event that has bookings, or cut its seats below what's already booked (`409`).
+- Names must be unique within the event. A start time can't be more than 14 days after the event date.
+- If any sub-event is paid, the organizer must be able to sell tickets, and approval mode is off (approval mode is for free events only).
+- Renaming, re-describing or re-timing a sub-event sends the event back to review, just like editing the event itself.
+
+`EventDto.Response.subEvents` lists them in order, each with `availableSeats`.
+
+### On `POST /api/bookings`
+
+```json
+{ "eventId": 8, "seatsRequired": 2, "subEventIds": [81, 82], "answers": { ... } }
+```
+
+- For an event with sub-events, pick at least one (`400` otherwise). Ids from another event are rejected.
+- Total = (event ticket price + sum of the chosen sub-event prices) × seats.
+- Seats are taken from the event and from every chosen sub-event together. If any one is full, nothing is held and you get `409 "\"Workshop\" is full"`.
+- Cancelling, an expired hold, or a declined registration gives the sub-event seats back.
+- `BookingDto.Response.subEvents` is the list of chosen names (kept as a snapshot on the booking).
+
+### Exports
+
+`GET /api/organizer/events/{eventId}/attendees.csv?subEvent={id}` exports only the people registered for that sub-event. Without `subEvent`, the export covers everyone and, for fests, adds a "Sub-events" column.

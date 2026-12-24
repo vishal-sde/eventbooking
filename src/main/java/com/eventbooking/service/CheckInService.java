@@ -36,6 +36,7 @@ public class CheckInService {
     private final EventRepository eventRepository;
     private final BookingRepository bookingRepository;
     private final TicketTokenService ticketTokenService;
+    private final SubEventService subEvents;
 
     @Transactional
     public Result checkIn(Long eventId, CheckInDto.Request request, Actor actor) {
@@ -121,14 +122,37 @@ public class CheckInService {
      */
     @Transactional(readOnly = true)
     public String attendeesCsv(Long eventId, Actor actor) {
+        return attendeesCsv(eventId, actor, null);
+    }
+
+    /** As above; with {@code subEventId}, only the people registered for that sub-event. */
+    @Transactional(readOnly = true)
+    public String attendeesCsv(Long eventId, Actor actor, Long subEventId) {
         CheckInDto.AttendeeList list = attendees(eventId, actor);
+        boolean fest = subEvents.hasSubEvents(eventId);
+        java.util.Set<String> onlyRefs = null;
+        if (subEventId != null) {
+            if (subEvents.forEvent(eventId).stream().noneMatch(s -> s.getId().equals(subEventId))) {
+                throw new com.eventbooking.exception.ResourceNotFoundException("Sub-event not found: " + subEventId);
+            }
+            java.util.Set<Long> ids = subEvents.bookingIdsWith(subEventId);
+            onlyRefs = bookingRepository.findConfirmedForEvent(eventId).stream()
+                    .filter(b -> ids.contains(b.getId())).map(Booking::getBookingRef)
+                    .collect(java.util.stream.Collectors.toSet());
+        }
         StringBuilder csv = new StringBuilder("\uFEFF");
         csv.append("Name,Email,Phone,Booking ref,Seats,Booked at,Checked in at");
+        if (fest) {
+            csv.append(",Sub-events");
+        }
         for (var question : list.questions()) {
             csv.append(',').append(csvCell(question.label()));
         }
         csv.append("\r\n");
         for (CheckInDto.Attendee a : list.attendees()) {
+            if (onlyRefs != null && !onlyRefs.contains(a.bookingRef())) {
+                continue;
+            }
             csv.append(csvCell(a.name())).append(',')
                     .append(csvCell(a.email())).append(',')
                     .append(csvCell(a.phone())).append(',')
@@ -136,6 +160,9 @@ public class CheckInService {
                     .append(a.seats()).append(',')
                     .append(a.bookedAt() == null ? "" : CSV_TIME.format(a.bookedAt())).append(',')
                     .append(a.checkedInAt() == null ? "" : CSV_TIME.format(a.checkedInAt()));
+            if (fest) {
+                csv.append(',').append(csvCell(a.subEvents()));
+            }
             for (var question : list.questions()) {
                 csv.append(',').append(csvCell(RegistrationForms.display(a.answers().get(question.id()))));
             }

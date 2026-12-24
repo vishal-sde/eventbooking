@@ -33,6 +33,10 @@ public class BookingDto {
         @jakarta.validation.constraints.Size(max = 20)
         private java.util.Map<String, Object> answers;
 
+        /** For a fest with sub-events: the ones to register for (at least one). */
+        @jakarta.validation.constraints.Size(max = 20, message = "Choose at most 20 sub-events")
+        private java.util.List<Long> subEventIds;
+
     }
 
     @Getter
@@ -56,6 +60,8 @@ public class BookingDto {
         private LocalDateTime cancelledAt;
         private LocalDateTime expiresAt;
         private LocalDateTime checkedInAt;
+        /** Chosen sub-events, e.g. "Quiz, Paper presentation"; null if the event has none. */
+        private String subEvents;
 
         public static Response from(Booking booking){
             Long userId = null;
@@ -76,6 +82,7 @@ public class BookingDto {
             return Response.builder()
                     .id(booking.getId())
                     .bookingRef(booking.getBookingRef())
+                    .subEvents(booking.getSessionNames())
                     .userId(booking.getUser().getId())
                     .userName(booking.getUser().getName())
                     .eventId(booking.getEvent().getId())
